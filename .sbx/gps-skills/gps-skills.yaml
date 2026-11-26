@@ -36,34 +36,14 @@ capabilities:
           # Source tarballs (gh, package managers fetching from GitHub).
           - codeload.github.com:443
 
-  # The GitHub token, held by the host proxy: `sbx secret set github
-  # --sandbox <name>` stores it, sbx asks you to approve this request the
-  # first time, and the sandbox only sees a placeholder in GH_TOKEN. The proxy
-  # sets the Authorization header on requests to these hosts (both must be in
-  # runtime.allow above). github.com gets the same Bearer header as the API,
-  # as in Docker's own gh kit: sbx ignores `scheme` (basic auth) in v3 kits,
-  # and two rules for one domain don't work. Optional, so the kit still runs
-  # without a stored token (git push then fails with 401).
-  - type: com.docker.sandbox/credential@1
-    optional: true
-    description: GitHub access for git and gh, token held by the host proxy
-    config:
-      service: github
-      phase: runtime
-      apiKey:
-        name: GH_TOKEN
-        proxyManaged: true
-        inject:
-          - {domain: api.github.com, header: Authorization, format: "Bearer %s"}
-          - {domain: github.com, header: Authorization, format: "Bearer %s"}
-
   - type: com.docker.sandbox/lifecycle@1
     config:
       install:
         # Once, at create, as root: git rewrites GitHub SSH remotes to HTTPS
         # and gets a credential helper that hands it the GH_TOKEN placeholder
-        # (a fallback, so git never prompts); the credential above has the
-        # proxy put the real token on requests to github.com.
+        # (a fallback, so git never prompts). The token itself comes from the
+        # github credential: the agent's own kit declares it (copilot,
+        # opencode, docker-agent) or ../<slug>-github/ does.
         - command: /usr/local/libexec/sbx-gps-skills/install-git-https.sh
           user: "0"
           description: Send GitHub git traffic over HTTPS

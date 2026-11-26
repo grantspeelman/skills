@@ -37,13 +37,18 @@ tell the user before building.
   - `network-policy@1` runtime allow rules for this repo's hosts only
     (GitHub on 443 to start with). Agent and model-provider hosts come from
     the agent's own kit.
-  - `credential@1` for the `github` service (optional): the host proxy puts
-    the token from `sbx secret set github` on requests to `github.com` and
-    `api.github.com`; the sandbox sees only a placeholder in `GH_TOKEN`.
   - `lifecycle@1`: an install hook (root, once) that sends GitHub git traffic
     over HTTPS with a fallback credential helper returning the placeholder,
     and a startup hook (every start) running `setup.sh`.
   - `agent-context@1` notes telling the agent how the sandbox works.
+- `.sbx/<slug>-github/`: a declaration-only mixin with `credential@1` for the
+  `github` service (optional), so the host proxy puts the token from `sbx
+  secret set github` on requests to `github.com` and `api.github.com` and the
+  sandbox sees only a placeholder in `GH_TOKEN`. It's separate because some
+  agents' own kits (copilot, opencode, docker-agent as of 2026-11-26) declare
+  a `github` credential, and two kits declaring the same service and phase
+  can't be combined. The README adds it only for agents that don't, and says
+  how to check an agent's descriptor with `sbx kit inspect`.
 - `.sbx/<slug>/files/setup.sh`: idempotent dependency install keyed on a
   lockfile hash, and `docker compose up --wait` for `.sbx/compose.yaml`.
 - `.sbx/compose.yaml`: backing services on the sandbox's private Docker
@@ -256,8 +261,8 @@ under a minute or two; pick a quick target over the full suite.
 pin's version, and that a bump means changing the version and both
 checksums together.
 
-**Not on GitHub.** The install hook, credential helper, `credential@1`
-entry, allowlist, token section and workflow are GitHub-specific. sbx's
+**Not on GitHub.** The install hook, credential helper, the `<slug>-github`
+kit, allowlist, token section and workflow are GitHub-specific. sbx's
 built-in `github` secret covers GitHub only; for another host, read the credentials docs for
 `credential@1` or `sbx secret set-custom`, point the git setup at the host's
 HTTPS URL, and ask the user how the sandbox should push. Convert or drop the
@@ -272,7 +277,8 @@ with the tag as a comment.
 The template's `.sbx/README.md` already covers the first run in order
 (install sbx on macOS and Ubuntu, `sbx login`, `sbx policy init deny-all`,
 SSH forwarding off, moving secrets out of the checkout, the token and
-ruleset, then `sbx create --clone --kit --publish`, `sbx secret set github
+ruleset, then `sbx create --clone --kit --publish` (with the `-github` kit
+for agents that need it), `sbx secret set github
 --sandbox`, `sbx run --name`), day-to-day use (fetching `sandbox-<slug>`
 branches), ports (`sbx port ls/publish/unpublish`, the bind address and
 localhost catch), widening the policy, `sbx rm` versus `sbx reset`, the
@@ -284,16 +290,17 @@ rest, and adjust anything the survey makes wrong for this repo.
 Run what the environment allows, in this order, and report each result:
 
 1. `bash -n` on every script (`.sbx/smoke-test.sh`, `.sbx/<slug>/files/*`),
-   `shellcheck` if installed, and a YAML parse of the descriptor, compose
+   `shellcheck` if installed, and a YAML parse of both descriptors, the compose
    file and workflow (`actionlint` on the workflow if installed). The marker
    grep from step 3.
-2. `sbx kit validate ./.sbx/<slug>` if sbx is installed and signed in. The
+2. `sbx kit validate` on `./.sbx/<slug>` and `./.sbx/<slug>-github` if sbx is
+   installed and signed in. The
    docs say `--offline` needs neither the daemon nor a sign-in, but sbx
    v0.54.1 without them refused a v3 source kit ("this load path has no kit
    builder configured"), so don't count an offline failure of that kind
    against the kit; say what you saw.
-3. `docker buildx build -f .sbx/<slug>/<slug>.yaml .sbx/<slug>` (validates the
-   descriptor), then the workflow's overlay build and smoke test, if Docker is
+3. `docker buildx build -f .sbx/<slug>/<slug>.yaml .sbx/<slug>`, and the same
+   for `<slug>-github` (validates the descriptors), then the workflow's overlay build and smoke test, if Docker is
    available.
 4. If sbx and KVM (or macOS virtualization) are available: create the
    sandbox as the README says, run the smoke test with `sbx exec`, and reach

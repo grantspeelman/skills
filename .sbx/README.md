@@ -12,6 +12,7 @@ What's here:
 | Path | What it is |
 |---|---|
 | `.sbx/gps-skills/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, dependency install and agent notes onto whichever agent you pick. |
+| `.sbx/gps-skills-github/` | A second mixin with the GitHub credential, for agents that don't bring their own (see [step 5](#5-create-the-sandbox-give-it-the-token-start-the-agent)). |
 | `.sbx/gps-skills/files/setup.sh` | Runs on every sandbox start: installs dependencies when the lockfiles change and starts services. |
 | `.sbx/compose.yaml` | Backing services, run on the sandbox's own Docker Engine (if this repo has any). |
 | `.sbx/smoke-test.sh` | Checks the environment works. |
@@ -93,11 +94,27 @@ as you. That means every change, from the host too, lands through a PR.
 
 ### 5. Create the sandbox, give it the token, start the agent
 
-From the repo root, with your agent of choice in place of `claude` (`codex`,
-`copilot`, `cursor`, `opencode`, ...; `sbx run --help` lists them):
+From the repo root, with your agent of choice in place of `claude`
+(`sbx run --help` lists them). The second `--kit` adds the GitHub credential;
+**leave it out for agents whose own kit already declares one**, or sbx
+refuses the combination (two kits can't both declare the `github`
+credential):
+
+| Agent | `--kit ./.sbx/gps-skills-github` |
+|---|---|
+| `claude`, `codex`, `cursor`, `devin`, `droid`, `kiro`, `shell` | Add it |
+| `copilot`, `opencode`, `docker-agent` | Leave it out: they declare their own |
+
+That's from Docker's published kits on 2026-11-26, and it can change. To
+check an agent yourself, look for a `credential@1` entry with
+`service: github` in its descriptor:
 
 ```console
-sbx create --name gps-skills --clone --kit ./.sbx/gps-skills claude .
+sbx kit inspect docker.io/sbx/<agent>:latest --format yaml
+```
+
+```console
+sbx create --name gps-skills --clone --kit ./.sbx/gps-skills --kit ./.sbx/gps-skills-github claude .
 sbx secret set github --sandbox gps-skills
 sbx run --name gps-skills
 ```
@@ -105,9 +122,9 @@ sbx run --name gps-skills
 - `create` builds the kit and makes the sandbox with the agent working on a
   private clone of this repo, at the commit you have checked out. Commit
   anything you want it to see first. `--clone`, `--kit` and `--publish` only
-  take effect at create time. The kit asks for the `github` credential, and
-  sbx asks you once to approve that (for `api.github.com` and `github.com`);
-  approve it, or git push and `gh` won't authenticate.
+  take effect at create time. With `./.sbx/gps-skills-github`, sbx asks you once to
+  approve its `github` credential request (for `api.github.com` and
+  `github.com`); approve it, or git push and `gh` won't authenticate.
 - `secret set` prompts for the token. `--sandbox` scopes it to this sandbox,
   so other sandboxes don't get it. It takes effect without a restart. It's
   deleted with the sandbox, so set it again after recreating.
@@ -143,12 +160,14 @@ ports) work only while it runs: start it with `sbx run --name <name>` (or any
 `sbx exec`) first. The agent can also push its branch to `origin` and open a
 PR itself, using the token.
 
-**Unverified: `git push` over HTTPS.** The kit's `credential@1` entry asks
+**Unverified: `git push` over HTTPS.** The `gps-skills-github` kit's `credential@1` entry asks
 the proxy to put the token on requests to `github.com` and `api.github.com`
 as `Authorization: Bearer <token>`, the form Docker's own `gh` kit uses (sbx
 ignores the spec's basic-auth `scheme` in v3 kits). Docker documents that for
 `gh`, not for git's push, and GitHub may or may not accept a Bearer header on
-git's endpoints. git's credential helper only supplies the placeholder. Try a
+git's endpoints. With an agent that brings its own `github` credential, that
+kit decides which hosts get the token. git's credential helper only supplies
+the placeholder. Try a
 push once on a throwaway branch before relying on it; if it fails, push from
 the host after `git fetch sandbox-<name>`.
 
@@ -252,6 +271,7 @@ configured"), so CI doesn't run it either. Run these on your machine:
 
 ```console
 sbx kit validate ./.sbx/gps-skills
+sbx kit validate ./.sbx/gps-skills-github
 ```
 
 and the smoke test above, which checks the boundary when run inside a sandbox.
