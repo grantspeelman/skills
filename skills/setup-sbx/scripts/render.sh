@@ -24,6 +24,10 @@ if ! [[ "$slug" =~ ^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$ ]]; then
     echo "Project slug must be 2-63 lowercase letters, digits or inner '-' (got '$slug')." >&2
     exit 64
 fi
+if [ "$slug" = default ]; then
+    echo "'default' is reserved as a sandbox name; pick another slug." >&2
+    exit 64
+fi
 
 repo="$(git -C "$target" remote get-url origin 2>/dev/null || true)"
 repo="${repo%.git}"

@@ -54,12 +54,18 @@ deps_lockfiles=()
 
 # __PROJECT_SETUP__
 
-if [ ${#deps_lockfiles[@]} -gt 0 ]; then
+missing=()
+for f in "${deps_lockfiles[@]}"; do [ -f "$f" ] || missing+=("$f"); done
+if [ ${#missing[@]} -gt 0 ]; then
+    log "lockfile missing: ${missing[*]}; dependencies not installed"
+    status=1
+elif [ ${#deps_lockfiles[@]} -gt 0 ]; then
     hash="$(sha256sum "${deps_lockfiles[@]}" | sha256sum | cut -d' ' -f1)"
     stamp="$state/deps.sha256"
     if [ "$(cat "$stamp" 2>/dev/null || true)" = "$hash" ] && deps_ready; then
         log "dependencies up to date"
-    elif deps_install; then
+    # 9>&-: children the install leaves running mustn't hold the lock.
+    elif deps_install 9>&-; then
         printf '%s\n' "$hash" > "$stamp.tmp" && mv "$stamp.tmp" "$stamp"
         log "dependencies installed"
     else
@@ -80,7 +86,7 @@ if [ -f "$compose" ]; then
     if ! docker info >/dev/null 2>&1; then
         log "Docker Engine isn't answering; services not started"
         status=1
-    elif docker compose -f "$compose" -p sbx-__PROJECT__ up -d --wait; then
+    elif docker compose -f "$compose" -p sbx-__PROJECT__ up -d --wait 9>&-; then
         log "services up"
     else
         log "services failed to start: docker compose -f $compose -p sbx-__PROJECT__ logs"

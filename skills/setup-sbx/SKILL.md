@@ -21,9 +21,9 @@ it is and add what this repo needs.
 
 sbx changes fast. Before writing any kit field, CLI flag or policy syntax that
 isn't already in the template, read it in the current docs, not from memory.
-Every docs page has a Markdown form at `<page URL>index.md` (for example
-<https://docs.docker.com/ai/sandboxes/customize/author/index.md>), which you
-can fetch with your web tool or `curl`. The kit format is specified in
+Every docs page has a Markdown form: drop the trailing slash and add `.md`
+(for example <https://docs.docker.com/ai/sandboxes/customize/author.md>),
+which you can fetch with your web tool or `curl`. The kit format is specified in
 <https://github.com/docker/sandbox-kit-spec/blob/main/docs/spec/SPEC-v3.md>
 and its `capabilities/` pages. If the docs contradict the template, stop and
 tell the user before building.
@@ -37,10 +37,13 @@ tell the user before building.
   - `network-policy@1` runtime allow rules for this repo's hosts only
     (GitHub on 443 to start with). Agent and model-provider hosts come from
     the agent's own kit.
+  - `credential@1` for the `github` service (optional): the host proxy puts
+    the token from `sbx secret set github` on requests to `github.com` and
+    `api.github.com`; the sandbox sees only a placeholder in `GH_TOKEN`.
   - `lifecycle@1`: an install hook (root, once) that sends GitHub git traffic
-    over HTTPS with a credential helper returning the proxy-managed
-    placeholder, and a startup hook (every start) running `setup.sh`.
-  - `agent-context@1`/`@2` notes telling the agent how the sandbox works.
+    over HTTPS with a fallback credential helper returning the placeholder,
+    and a startup hook (every start) running `setup.sh`.
+  - `agent-context@1` notes telling the agent how the sandbox works.
 - `.sbx/<slug>/files/setup.sh`: idempotent dependency install keyed on a
   lockfile hash, and `docker compose up --wait` for `.sbx/compose.yaml`.
 - `.sbx/compose.yaml`: backing services on the sandbox's private Docker
@@ -55,19 +58,23 @@ tell the user before building.
   overlay copied on, and scans the full history with a pinned, checksummed
   gitleaks. Actions are pinned to commit SHAs.
 
-Leave these properties alone unless the user asks you to change them: clone
-mode (`--clone`) is the default and the README never suggests a direct mount;
-egress is deny-by-default (the README has the user set `sbx policy init
-deny-all` host-wide) and the kit opens only what the repo needs, with ports
-stated so `github.com` isn't reachable on 22; SSH agent forwarding is turned
-off host-wide and the kit never requests `ssh-agent@1`; git reaches GitHub
-over HTTPS only, SSH remotes rewritten; the GitHub token is stored with
-`sbx secret set github --sandbox <slug>`, so the real value stays on the host
-and other sandboxes don't get it; it's a fine-grained token for this repo
-only, with no Administration, and `main` has a ruleset with no bypass;
-services run on the sandbox's own Docker Engine, never privileged, never
-with a host Docker socket; every download is pinned and SHA-256 checked;
-startup hooks are safe to run repeatedly and concurrently.
+Leave these properties alone unless the user asks you to change them:
+
+- Clone mode (`--clone`) is the default; the README never suggests a direct
+  mount.
+- Egress is deny-by-default (the README has the user set `sbx policy init
+  deny-all` host-wide), and the kit opens only what the repo needs, with
+  ports stated so `github.com` isn't reachable on 22.
+- SSH agent forwarding is off host-wide, and the kit never requests
+  `ssh-agent@1`. git reaches GitHub over HTTPS only, SSH remotes rewritten.
+- The GitHub token is stored with `sbx secret set github --sandbox <slug>`,
+  so the real value stays on the host and other sandboxes don't get it. It's
+  a fine-grained token for this repo only, with no Administration, and
+  `main` has a ruleset with no bypass.
+- Services run on the sandbox's own Docker Engine, never privileged, never
+  with a host Docker socket.
+- Every download is pinned and SHA-256 checked.
+- Startup hooks are safe to run repeatedly and concurrently.
 
 ## Steps
 
@@ -133,7 +140,10 @@ before building.
 
 It copies the template, fills in the slug (in paths too: the kit lands in
 `.sbx/<slug>/`) and the repo's `owner/name` from its `origin` remote (the
-slug if there's no remote). If it exits 3 it has listed the files that
+slug if there's no remote). That value goes into the README's token and
+ruleset section and the agent notes. When there's no remote, or the remote
+isn't a plain GitHub `owner/name` (a GitLab subgroup renders as `sub/proj`),
+fix those by hand in step 4. If it exits 3 it has listed the files that
 already exist and written nothing; go back to step 1's question for those.
 Use the files the user chose to merge into as references, and render the rest
 by hand from `template/`.
@@ -157,10 +167,12 @@ must come back empty.
 ### 4. Tailor it
 
 **Toolchain (`# __PROJECT_TOOLCHAIN__`).** The overlay lands on the agent's
-workload. Docker's agent images are Debian 13 and already carry bash, git,
-gh, curl, jq, Node, Python, Go and Docker, but their versions aren't yours to
-rely on: add whatever the repo needs a specific version of. Follow the
-dockerfile's own rules:
+workload. Docker's published workloads (`sbx/shell`, `sbx/claude`,
+`sbx/codex`) are Debian-based, and their package lists show bash, git, gh,
+curl, jq, Python (pip, uv), make and Docker, not Node or Go. Install every
+runtime the repo uses that isn't in that list, and anything the repo needs a
+specific version of, since the workload's versions aren't yours to rely on.
+Follow the dockerfile's own rules:
 
 - Fetch the official release, pinned with `ARG <TOOL>_VERSION` and a
   `<TOOL>_SHA256_AMD64`/`_ARM64` pair, selected on `TARGETARCH` and verified
@@ -244,9 +256,9 @@ under a minute or two; pick a quick target over the full suite.
 pin's version, and that a bump means changing the version and both
 checksums together.
 
-**Not on GitHub.** The install hook, credential helper, allowlist, token
-section and workflow are GitHub-specific. sbx's built-in `github` secret
-covers GitHub only; for another host, read the credentials docs for
+**Not on GitHub.** The install hook, credential helper, `credential@1`
+entry, allowlist, token section and workflow are GitHub-specific. sbx's
+built-in `github` secret covers GitHub only; for another host, read the credentials docs for
 `credential@1` or `sbx secret set-custom`, point the git setup at the host's
 HTTPS URL, and ask the user how the sandbox should push. Convert or drop the
 workflow to match the repo's CI, and ask the user which.
@@ -275,9 +287,11 @@ Run what the environment allows, in this order, and report each result:
    `shellcheck` if installed, and a YAML parse of the descriptor, compose
    file and workflow (`actionlint` on the workflow if installed). The marker
    grep from step 3.
-2. `sbx kit validate ./.sbx/<slug>` if sbx is installed and signed in. (It
-   builds source kits in sbx's builder sandbox, so it needs a working sbx,
-   `--offline` included.)
+2. `sbx kit validate ./.sbx/<slug>` if sbx is installed and signed in. The
+   docs say `--offline` needs neither the daemon nor a sign-in, but sbx
+   v0.54.1 without them refused a v3 source kit ("this load path has no kit
+   builder configured"), so don't count an offline failure of that kind
+   against the kit; say what you saw.
 3. `docker buildx build -f .sbx/<slug>/<slug>.yaml .sbx/<slug>` (validates the
    descriptor), then the workflow's overlay build and smoke test, if Docker is
    available.

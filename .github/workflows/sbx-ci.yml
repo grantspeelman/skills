@@ -1,9 +1,12 @@
-# Builds and tests the .sbx/ kit without a sandbox. Local sandboxes need KVM
-# and a Docker sign-in, Docker doesn't document them on GitHub-hosted runners,
-# and even `sbx kit validate --offline` builds source kits in a builder
-# sandbox, so this workflow never runs sbx. It doesn't exercise the microVM,
-# the network policy or the credential proxy; .sbx/README.md says how to
-# check those on your own machine. It checks:
+# Builds and tests the .sbx/ kit without a sandbox. GitHub's hosted Linux
+# runners expose /dev/kvm, but sbx needs a Docker sign-in (`sbx login`, a
+# personal access token as a CI secret) and Docker doesn't document local
+# sandboxes on these runners, so this workflow doesn't run sbx. Nor does it
+# run `sbx kit validate --offline`: the docs say it needs neither the daemon
+# nor a sign-in, but sbx v0.54.1 refused this kit without them ("is a v3
+# source kit and this load path has no kit builder configured"). So it doesn't
+# exercise the microVM, the network policy or the credential proxy;
+# .sbx/README.md says how to check those on your own machine. It checks:
 #   • the descriptor, by building the kit with Docker Buildx and the
 #     docker/sandbox-kit:3 frontend, which validates it;
 #   • the toolchain and scripts, by copying the kit's overlay onto Docker's

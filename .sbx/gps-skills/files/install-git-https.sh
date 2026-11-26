@@ -1,10 +1,13 @@
 #!/bin/sh
 # Lifecycle install hook: runs once, as root, when the sandbox is created.
-# Points git at GitHub over HTTPS with a credential helper that hands it the
-# proxy-managed placeholder; the host proxy replaces the Authorization header
-# with the real token stored by `sbx secret set github`. SSH remotes (copied
-# from the host checkout in clone mode) are rewritten to HTTPS, since there is
-# no SSH agent and github.com:22 isn't allowlisted. Safe to re-run.
+# Points git at GitHub over HTTPS. The kit's credential@1 entry has the host
+# proxy set the Authorization header on requests to github.com with the token
+# stored by `sbx secret set github`; the credential helper set here only hands
+# git the GH_TOKEN placeholder, so git never stops to prompt. SSH remotes
+# (copied from the host checkout in clone mode) are rewritten to HTTPS, since
+# there is no SSH agent and github.com:22 isn't allowlisted. Safe to re-run.
+# A small POSIX helper rather than `gh auth git-credential`, so git push
+# doesn't depend on the workload shipping gh.
 set -eu
 
 helper=/usr/local/libexec/sbx-gps-skills/git-credential-github

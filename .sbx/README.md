@@ -105,7 +105,9 @@ sbx run --name gps-skills
 - `create` builds the kit and makes the sandbox with the agent working on a
   private clone of this repo, at the commit you have checked out. Commit
   anything you want it to see first. `--clone`, `--kit` and `--publish` only
-  take effect at create time.
+  take effect at create time. The kit asks for the `github` credential, and
+  sbx asks you once to approve that (for `api.github.com` and `github.com`);
+  approve it, or git push and `gh` won't authenticate.
 - `secret set` prompts for the token. `--sandbox` scopes it to this sandbox,
   so other sandboxes don't get it. It takes effect without a restart. It's
   deleted with the sandbox, so set it again after recreating.
@@ -135,12 +137,20 @@ sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sbx/smoke-test.sh'
 | Bring one over | `git checkout -b <branch> sandbox-gps-skills/<branch>` |
 | What it reached, what was blocked | `sbx policy log` |
 
-Ask the agent to create a branch before it edits. Fetching works only while
-the sandbox runs. The agent can also push its branch to `origin` and open a
-PR itself, using the token. **Unverified:** that `git push` over HTTPS
-authenticates through the proxy. Docker documents the proxy putting the
-`github` secret on requests to `github.com` and `gh` working, but not git's
-push; try it once on a throwaway branch.
+Ask the agent to create a branch before it edits. A local sandbox stops on
+its own shortly after its last session ends, and fetching (and published
+ports) work only while it runs: start it with `sbx run --name <name>` (or any
+`sbx exec`) first. The agent can also push its branch to `origin` and open a
+PR itself, using the token.
+
+**Unverified: `git push` over HTTPS.** The kit's `credential@1` entry asks
+the proxy to put the token on requests to `github.com` and `api.github.com`
+as `Authorization: Bearer <token>`, the form Docker's own `gh` kit uses (sbx
+ignores the spec's basic-auth `scheme` in v3 kits). Docker documents that for
+`gh`, not for git's push, and GitHub may or may not accept a Bearer header on
+git's endpoints. git's credential helper only supplies the placeholder. Try a
+push once on a throwaway branch before relying on it; if it fails, push from
+the host after `git fetch sandbox-<name>`.
 
 ## Ports
 
@@ -233,9 +243,12 @@ keeps the kit it was created with.
 validates the descriptor), copies its overlay onto Docker's published shell
 workload, runs `.sbx/smoke-test.sh` in plain Docker, and scans the full
 history with gitleaks. **It doesn't exercise the microVM**: no network
-policy, credential proxy, SSH-agent or services checks. Docker doesn't
-document local sandboxes on GitHub-hosted runners, and `sbx kit validate`
-needs sbx's builder sandbox. Run those checks on your machine:
+policy, credential proxy, SSH-agent or services checks. GitHub's Linux
+runners have KVM, but sbx needs a Docker sign-in and Docker doesn't document
+local sandboxes there. `sbx kit validate --offline` is documented as needing
+neither the daemon nor a sign-in, but sbx v0.54.1 refused this kit without
+them ("is a v3 source kit and this load path has no kit builder
+configured"), so CI doesn't run it either. Run these on your machine:
 
 ```console
 sbx kit validate ./.sbx/gps-skills

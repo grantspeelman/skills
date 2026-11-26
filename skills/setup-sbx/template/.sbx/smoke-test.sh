@@ -46,8 +46,8 @@ if in_sandbox; then
     fi
     pass "a host outside the allowlist is blocked"
     if [ -f .sbx/compose.yaml ]; then
-        docker compose -f .sbx/compose.yaml -p sbx-__PROJECT__ ps --status running --quiet | grep -q . \
-            || fail "no services running"
+        running="$(docker compose -f .sbx/compose.yaml -p sbx-__PROJECT__ ps --status running --quiet)"
+        [ -n "$running" ] || fail "no services running"
         pass "services running"
     fi
 else
