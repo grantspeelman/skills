@@ -1,5 +1,0 @@
-# Run by the dev container's pre-commit hook (.devcontainer/git-hooks/pre-commit).
-pre-commit:
-  commands:
-    gitleaks:
-      run: gitleaks git --pre-commit --staged --redact --no-banner --verbose

@@ -1,0 +1,80 @@
+# syntax=docker/sandbox-kit:3
+# Mixin kit for working on grantspeelman/skills in a Docker Sandbox, with any agent
+# workload (claude, codex, ...). It layers onto the agent you pick at
+# `sbx create` time and adds what this repo needs: the toolchain (built from
+# gps-skills.dockerfile beside this file), the hosts the repo reaches, git to
+# GitHub over HTTPS, dependency install and backing services on every start,
+# and notes for the agent. Agent and model-provider hosts come from the
+# agent's own kit, not from here. See ../README.md for how to use it.
+#
+# Format: https://docs.docker.com/ai/sandboxes/customize/author/ and
+# https://github.com/docker/sandbox-kit-spec/blob/main/docs/spec/SPEC-v3.md
+schemaVersion: "3"
+kind: mixin
+displayName: gps-skills dev environment
+description: >-
+  Toolchain, network allowlist, git over HTTPS, dependency install and
+  backing services for grantspeelman/skills, for any agent workload.
+
+capabilities:
+  # Egress. The host-wide preset is deny-all (see ../README.md), so these
+  # are the only hosts this kit opens, for the agent's steady state. Deny
+  # beats allow, and a user's own deny rule beats these. Ports are stated so
+  # that github.com can't be reached over SSH (22). The toolchain download
+  # in the dockerfile runs on the builder's network and needs no rule here.
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          # git over HTTPS (clone, fetch, push).
+          - github.com:443
+          # gh and the GitHub REST/GraphQL API.
+          - api.github.com:443
+          # Source tarballs (gh, package managers fetching from GitHub).
+          - codeload.github.com:443
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        # Once, at create, as root: git rewrites GitHub SSH remotes to HTTPS
+        # and gets a credential helper that hands it the proxy-managed
+        # placeholder. The host proxy puts the real token from
+        # `sbx secret set github` on requests to github.com.
+        - command: /usr/local/libexec/sbx-gps-skills/install-git-https.sh
+          user: "0"
+          description: Send GitHub git traffic over HTTPS
+      startup:
+        # Every start, alongside the agent (it doesn't wait for this), as
+        # the agent user. The script is idempotent and keyed on lockfile
+        # hashes, so a start with nothing changed costs a few seconds. Its
+        # output is in /var/log/sbx-kit-startup.log.
+        - command: /usr/local/libexec/sbx-gps-skills/setup.sh
+          env: [WORKSPACE_DIR]
+          description: Install dependencies and start services
+
+  # Notes for whichever agent runs, added to its AGENTS.md / CLAUDE.md index.
+  # Only @1: the spec library refuses a kit selecting both @1 and @2.
+  - type: com.docker.sandbox/agent-context@1
+    optional: true
+    config:
+      content: |
+        ## gps-skills sandbox
+
+        This sandbox was set up for grantspeelman/skills by the `.sbx/` kit in the
+        repository. You work in your own clone; the user fetches your branches
+        from the host, or you push them to `origin`.
+
+        - Network egress is deny-by-default. If a request is refused, the host
+          isn't allowlisted. Say so and ask; don't work around it.
+        - git reaches GitHub over HTTPS only. SSH remotes are rewritten to HTTPS
+          and there is no SSH agent. Authentication is proxy-managed: never
+          print, copy or ask for a token, and don't run `gh auth login`.
+        - Dependencies are installed, and backing services started, by
+          `/usr/local/libexec/sbx-gps-skills/setup.sh` on every start. It runs
+          alongside you, so if something is missing right after start, wait for
+          it or run it yourself (it's safe to re-run). Its log is
+          `/var/log/sbx-kit-startup.log`.
+        - `.sbx/smoke-test.sh` checks the environment works.
+        - This repo is skills (Markdown and bash); it has no dev servers or
+          services. Lint scripts with `shellcheck`, and run `gitleaks git` before
+          pushing.
