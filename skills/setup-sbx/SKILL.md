@@ -49,7 +49,7 @@ folder can't be committed there.
     written into the repo. Without one on the host, commits come out as
     `agent <agent@…docker.internal>`; the README gives the `sbx exec … git
     config --global` fallback, and the smoke test fails inside a sandbox
-    with no identity.
+    with no identity. Verified working from the mixin on 2026-11-29.
   - `agent-context@1` notes telling the agent how the sandbox works.
 - `.sandbox/<slug>-github/`: a declaration-only mixin with `credential@1` for the
   `github` service (optional), so the host proxy puts the token from `sbx
@@ -78,7 +78,9 @@ folder can't be committed there.
   branches (detached HEADs included) as local `sbx/<name>/<branch>` branches
   before `sbx rm`, and lists uncommitted changes and stashes it can't save. It never
   changes host-wide sbx settings, and is written for macOS's bash 3.2 as well
-  as Linux (not yet run on 3.2).
+  as Linux. Run end to end on Linux with sbx v0.54.1 on 2026-11-29 (create,
+  token via `--command`, attach, herdr); not yet run on bash 3.2 or with
+  `--reset` against real sbx.
 - `.sandbox/README.md`: first run, day-to-day use, ports, policy, removal and
   security notes.
 - `.github/workflows/sbx-ci.yml`: builds the kit with Buildx (validating the

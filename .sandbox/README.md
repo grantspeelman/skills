@@ -157,7 +157,8 @@ seconds. Built-in agents start with their own permission-skipping defaults.
 
 On the first create, sbx asks you to approve the kits' requests: the
 `github` credential (for `api.github.com` and `github.com`) and sharing your
-git identity (see below; not yet confirmed whether it asks). Approve them, or
+git identity (see below; whether sbx asks for that one isn't confirmed).
+Approve them, or
 git push, `gh` and commit attribution won't work.
 
 `setup.sh` runs alongside the agent, so dependencies may still be installing
@@ -172,7 +173,8 @@ sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
   your host's `git config user.name` and `user.email`, so commits are yours.
   Nothing is stored in the repo. Sharing your identity widens what the kit
   is granted, so sbx may ask you to approve it at create time; approve it
-  (not yet confirmed whether it asks). If your host has no git identity, or sbx
+  (whether it asks isn't confirmed; the identity itself was verified to
+  arrive on 2026-11-29). If your host has no git identity, or sbx
   doesn't apply it, commits come out as `agent <agent@…docker.internal>`;
   set one inside instead (it lasts until `sbx rm`):
 
@@ -199,7 +201,7 @@ sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
   `git diff origin/HEAD sbx/<sandbox>/<branch> -- .sandbox`.
 - **herdr:** under [herdr](https://herdr.dev/docs/agents/) (`HERDR_SOCKET_PATH`
   set), `start.sh` runs sbx with `HERDR_AGENT=<agent>` so herdr can tell
-  which agent is running. Not yet tried.
+  which agent is running. Tried 2026-11-29: herdr showed the pane as Claude.
 - **`start.sh` runs on your machine**, from your working tree. In clone mode
   the agent can only change it through a branch you fetch, but **checking
   that branch out is enough**: the next `.sandbox/start.sh` runs the agent's
@@ -371,8 +373,9 @@ remote's branches go with it. A sandbox keeps the kit it was created with.
   sets a sandbox policy, kit and local rules can't go beyond it.
 - **`--kit` is experimental** in sbx, as are `sbx kit` commands; flags and
   formats may change between releases.
-- **`sbx kit validate --offline`** and an agent that brings its own `github`
-  credential combined with the `-github` kit haven't been tried yet.
+- **Not tried yet:** `start.sh --reset` against real sbx, `start.sh` on
+  macOS (bash 3.2), `sbx kit validate --offline`, and an agent that brings
+  its own `github` credential combined with the `-github` kit.
 
 ## What the setup-sbx template has been tested with
 
@@ -381,7 +384,12 @@ v0.54.1, Linux host, `claude` workload with both kits):
 the kits compose, the smoke test passes inside the VM, `SSH_AUTH_SOCK` is
 unset, `example.com` is blocked (403 from the proxy), Claude logs in and
 works under deny-all, `git push` and `gh api` work with a fine-grained token,
-and `git fetch sandbox-<name>` brings the work back. Not tried yet:
+and `git fetch sandbox-<name>` brings the work back. `.sandbox/start.sh`
+worked end to end: it created the sandbox with both kits, stored the token
+from `gh.env` through `--command` and attached Claude; the smoke test then
+passed with `git identity set` (so `git-identity@1` works from the mixin);
+and under herdr the pane showed as Claude with `HERDR_AGENT` set. Not tried
+yet: `start.sh --reset` against real sbx, `start.sh` on macOS (bash 3.2),
 `sbx kit validate --offline`, and copilot (or another agent with its own
 `github` credential) together with the `-github` kit.
 
