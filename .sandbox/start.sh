@@ -77,6 +77,10 @@ if [ "$agent" = claude ]; then name="$slug"; else name="$slug-$agent"; fi
 
 command -v sbx >/dev/null 2>&1 || die "sbx isn't on PATH; see .sandbox/README.md to install it"
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "run this from inside the repo"
+# sbx runs the token command from a temporary directory, so the path must be
+# absolute; resolve a relative SBX_GH_ENV against where start.sh was run.
+gh_env="${SBX_GH_ENV:-$HOME/.config/$repo_id/gh.env}"
+case "$gh_env" in /*) ;; *) gh_env="$PWD/$gh_env" ;; esac
 cd "$root"
 
 kit=".sandbox/$slug"
@@ -93,15 +97,14 @@ if [ "$use_ghkit" = yes ] && [ ! -f "$ghkit/$slug-github.yaml" ]; then
     die "no kit at $ghkit"
 fi
 
-gh_env="${SBX_GH_ENV:-$HOME/.config/$repo_id/gh.env}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/sbx-start/$repo_id"
 hash_file="$state_dir/$name.kit-hash"
 
-# Hash of every file in the kit dirs sbx builds from (working tree, so an
-# uncommitted edit counts too).
+# Hash of every file in both kit dirs (working tree, so an uncommitted edit
+# counts too), whichever of them this agent uses.
 kit_hash() {
     local dirs=("$kit")
-    [ "$use_ghkit" = yes ] && dirs+=("$ghkit")
+    [ -d "$ghkit" ] && dirs+=("$ghkit")
     find "${dirs[@]}" -type f | LC_ALL=C sort | while IFS= read -r f; do
         printf '%s\n' "$f"
         sha256 < "$f"
@@ -111,27 +114,36 @@ kit_hash() {
 exists() { sbx ls -q 2>/dev/null | grep -qx -- "$name"; }
 
 check_token_file() {
-    local how
+    local how value
     how="Create a fine-grained token at https://github.com/settings/personal-access-tokens/new
   for $repo_id only, with Contents: read and write, Pull requests: read and write,
-  Metadata: read (always included), and nothing else. Then:
-    mkdir -p \"$(dirname "$gh_env")\"
-    printf 'GH_TOKEN=%s\\n' '<token>' > \"$gh_env\"   # or edit it with your editor
-    chmod 600 \"$gh_env\""
+  Metadata: read (always included), and nothing else. Then run this and paste
+  the token (it isn't shown, and stays out of command lines and history):
+    (umask 077; mkdir -p \"$(dirname "$gh_env")\"; read -rs t; printf 'GH_TOKEN=%s\\n' \"\$t\" > \"$gh_env\")
+  or write the line GH_TOKEN=<token> into $gh_env with your editor, then
+  chmod 600 \"$gh_env\""
     if [ ! -f "$gh_env" ]; then
         die "no token file at $gh_env.
 $how"
     fi
-    if ! grep -q '^GH_TOKEN=..*' "$gh_env"; then
-        die "$gh_env has no GH_TOKEN=... line.
+    value="$(sed -n '/^GH_TOKEN=/{s///p;q;}' "$gh_env")"
+    if [ -z "$value" ]; then
+        die "$gh_env has no GH_TOKEN=<token> line.
 $how"
     fi
+    case "$value" in
+        *"$(printf '\r')"*) die "the GH_TOKEN line in $gh_env ends in a carriage return (Windows line ending); save it with plain newlines" ;;
+        \"*|\'*) die "the GH_TOKEN value in $gh_env is quoted; write it bare, GH_TOKEN=<token>" ;;
+    esac
     if [ -n "$(find "$gh_env" -prune \( -perm -040 -o -perm -004 \) -print)" ]; then
         say "warning: $gh_env can be read by other users; chmod 600 \"$gh_env\""
     fi
 }
 
 create() {
+    # The first GH_TOKEN= line's value; sed, POSIX and BSD alike.
+    local token_cmd
+    token_cmd="sed -n '/^GH_TOKEN=/{s///p;q;}' $(shquote "$gh_env")"
     local args=(--name "$name" --clone --kit "./$kit")
     local p
     [ "$use_ghkit" = yes ] && args+=(--kit "./$ghkit")
@@ -143,25 +155,58 @@ create() {
     # The command, not the token, is stored; sbx runs it on the host when it
     # needs the token (verified now, cached 55 minutes by default).
     if ! sbx secret set github --sandbox "$name" \
-            --command "sed -n 's/^GH_TOKEN=//p' $(shquote "$gh_env")"; then
+            --command "$token_cmd"; then
         die "sandbox created, but storing the token failed. Retry:
-  sbx secret set github --sandbox $name --command \"sed -n 's/^GH_TOKEN=//p' $(shquote "$gh_env")\""
+  sbx secret set github --sandbox $name --command $(shquote "$token_cmd")"
     fi
 }
 
 # Before removing the sandbox: keep the agent's work. `sbx rm` removes the
 # sandbox-<name> remote and with it the remote-tracking branches a fetch
 # leaves, so branches with commits that aren't on origin are saved as local
-# branches sbx/<name>/<branch>. Uncommitted changes in the sandbox can't be
-# saved this way; they're listed and need a yes.
-save_work() {
-    local remote="sandbox-$name" ref branch keep dirty
-    sbx exec "$name" true >/dev/null || die "couldn't start $name to save its work; not removing it"
-    git fetch -q "$remote" || die "git fetch $remote failed; not removing $name"
-    # shellcheck disable=SC2016 # $WORKSPACE_DIR expands inside the sandbox
-    if ! dirty="$(sbx exec "$name" sh -c 'cd "$WORKSPACE_DIR" && git status --porcelain' 2>/dev/null)"; then
-        dirty="(couldn't check $name for uncommitted changes)"
+# branches sbx/<name>/<branch>. Inside the sandbox first, a detached HEAD
+# (in any worktree) with commits on no branch gets a branch
+# sbx-detached-<sha>, so the fetch brings it too. What can't be saved this
+# way (uncommitted changes in any worktree, stashes) is listed and needs a
+# yes.
+# shellcheck disable=SC2016 # runs inside the sandbox, where $WORKSPACE_DIR is set
+inspect_sandbox='
+cd "$WORKSPACE_DIR" 2>/dev/null || { echo "LOST: could not open the workspace to check it"; exit 0; }
+wt=
+git worktree list --porcelain | while read -r k v; do
+    case "$k" in
+        worktree) wt=$v ;;
+        detached)
+            if [ -n "$(git -C "$wt" rev-list -n1 HEAD --not --branches 2>/dev/null)" ]; then
+                b="sbx-detached-$(git -C "$wt" rev-parse --short HEAD)"
+                if git -C "$wt" branch -f "$b" HEAD >/dev/null 2>&1; then
+                    echo "SAVED: detached HEAD in $wt as branch $b"
+                else
+                    echo "LOST: commits on a detached HEAD in $wt (could not branch them)"
+                fi
+            fi ;;
+    esac
+done
+git worktree list --porcelain | sed -n "s/^worktree //p" | while IFS= read -r wt; do
+    if ! st="$(git -C "$wt" status --porcelain 2>/dev/null)"; then
+        echo "LOST: could not check $wt for uncommitted changes"
+    elif [ -n "$st" ]; then
+        echo "LOST: uncommitted changes in $wt:"
+        printf "%s\n" "$st" | sed "s/^/LOST:   /"
     fi
+done
+n="$(git stash list | wc -l | tr -d " ")"
+[ "$n" = 0 ] || echo "LOST: $n stash entries (git stash list)"
+'
+
+save_work() {
+    local remote="sandbox-$name" ref branch keep report lost
+    sbx exec "$name" true >/dev/null || die "couldn't start $name to save its work; not removing it"
+    if ! report="$(sbx exec "$name" sh -c "$inspect_sandbox" 2>/dev/null)"; then
+        report="LOST: couldn't check $name for unsaved work"
+    fi
+    printf '%s\n' "$report" | sed -n 's/^SAVED: /start.sh: /p' >&2
+    git fetch -q "$remote" || die "git fetch $remote failed; not removing $name"
     for ref in $(git for-each-ref --format='%(refname)' "refs/remotes/$remote/"); do
         branch="${ref#refs/remotes/"$remote"/}"
         [ "$branch" = HEAD ] && continue
@@ -176,9 +221,10 @@ save_work() {
         fi
         say "saved $branch as local branch $keep"
     done
-    if [ -n "$dirty" ]; then
-        say "uncommitted changes in $name will be lost (commit them inside first to keep them):"
-        printf '%s\n' "$dirty" >&2
+    lost="$(printf '%s\n' "$report" | sed -n 's/^LOST: //p')"
+    if [ -n "$lost" ]; then
+        say "this would be lost with $name (commit it to a branch inside first to keep it):"
+        printf '%s\n' "$lost" >&2
         confirm "Remove $name anyway?" || die "not removing $name"
     fi
 }

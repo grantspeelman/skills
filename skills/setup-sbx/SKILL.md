@@ -75,7 +75,8 @@ folder can't be committed there.
   's/^GH_TOKEN=//p' <file>"` reading `~/.config/<owner>/<repo>/gh.env` (the
   token itself never reaches argv), attaches with `sbx run`, warns when the
   kits changed since create, and with `--reset` saves the agent's unpushed
-  branches as local `sbx/<name>/<branch>` branches before `sbx rm`. It never
+  branches (detached HEADs included) as local `sbx/<name>/<branch>` branches
+  before `sbx rm`, and lists uncommitted changes and stashes it can't save. It never
   changes host-wide sbx settings, and is written for macOS's bash 3.2 as well
   as Linux (not yet run on 3.2).
 - `.sandbox/README.md`: first run, day-to-day use, ports, policy, removal and
@@ -357,7 +358,10 @@ for them (hosts, ports, pins, the bind-address approach), what you verified
 and what you couldn't, and the first-run steps from the README: install sbx,
 the host-wide settings, the token in `~/.config/<owner>/<repo>/gh.env` with
 `chmod 600`, then `.sandbox/start.sh`. Point out that `start.sh` runs on
-their machine, so changes to `.sandbox/` deserve review before merging. Point out
+their machine from the working tree, so even checking out an agent branch
+makes the next run use the agent's version: review `git diff
+origin/HEAD...sandbox-<slug>/<branch> -- .sandbox` before checking out or
+merging. Point out
 that the host-wide settings in step 2 of the README affect every sandbox on
 their machine, that clone mode still lets the agent read untracked files
 such as `.env`, and that `git push` through the proxy was verified on

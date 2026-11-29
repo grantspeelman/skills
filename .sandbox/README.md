@@ -104,14 +104,17 @@ Add Issues or others as you need them, and give it an expiry. Put it in a
 file outside the repo, where `start.sh` looks for it:
 
 ```console
-mkdir -p ~/.config/grantspeelman/skills
-printf 'GH_TOKEN=%s\n' '<token>' > ~/.config/grantspeelman/skills/gh.env   # or write the line with your editor
-chmod 600 ~/.config/grantspeelman/skills/gh.env
+# paste the token at the prompt; it isn't shown, and stays out of command lines and history
+(umask 077; mkdir -p ~/.config/grantspeelman/skills; read -rs t; printf 'GH_TOKEN=%s\n' "$t" > ~/.config/grantspeelman/skills/gh.env)
 ```
 
-`start.sh` only checks that the file has a `GH_TOKEN=` line; it never prints
-or passes the token. It stores a command with sbx,
-`sed -n 's/^GH_TOKEN=//p' <file>`, which sbx runs on your machine when it
+Or write the line `GH_TOKEN=<token>` into that file with your editor and
+`chmod 600` it. Write the value bare: no quotes, no Windows line endings.
+
+`start.sh` only checks that the file has a usable `GH_TOKEN=` line; it never
+prints or passes the token. It stores a command with sbx,
+`sed -n '/^GH_TOKEN=/{s///p;q;}' '<file>'` (the first such line), which sbx
+runs on your machine when it
 needs the token (and again every 55 minutes), so the token never appears in
 a command line, a log or the sandbox. Set `SBX_GH_ENV` to use another file.
 
@@ -186,15 +189,27 @@ sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
 - **`--reset`** recreates the sandbox. First it fetches the agent's branches
   and saves every branch with commits that aren't on `origin` as a local
   branch `sbx/<sandbox>/<branch>`, because `sbx rm` deletes the
-  `sandbox-<name>` remote and its remote-tracking branches with it. It lists
-  uncommitted changes in the sandbox (those can't be saved) and asks before
-  going on, then `sbx rm` asks too.
+  `sandbox-<name>` remote and its remote-tracking branches with it. A
+  detached HEAD with commits on no branch (in any worktree) is branched as
+  `sbx-detached-<sha>` inside first, so it's saved too. What can't be saved
+  this way, uncommitted changes in any worktree and stashes, is listed, and it
+  asks before going on; then `sbx rm` asks too.
 - **herdr:** under [herdr](https://herdr.dev/docs/agents/) (`HERDR_SOCKET_PATH`
   set), `start.sh` runs sbx with `HERDR_AGENT=<agent>` so herdr can tell
   which agent is running. Not yet tried.
-- **`start.sh` runs on your machine**, from the repo. In clone mode the agent
-  can only change it through a branch you fetch and merge, so review changes
-  under `.sandbox/` (scripts and kits alike) before merging them.
+- **`start.sh` runs on your machine**, from your working tree. In clone mode
+  the agent can only change it through a branch you fetch, but **checking
+  that branch out is enough**: the next `.sandbox/start.sh` runs the agent's
+  version. Review changes under `.sandbox/` (scripts and kits alike) before
+  you check out or merge an agent branch:
+
+  ```console
+  git diff origin/HEAD...sandbox-gps-skills/<branch> -- .sandbox
+  ```
+
+  (or look at it in a separate `git worktree` and don't run `start.sh` from
+  there). `start.sh` doesn't check itself: the checked-out copy would be the
+  one running the check.
 - It never changes host-wide sbx settings or policy (step 2 is yours).
 
 #### Without the wrapper
@@ -204,7 +219,7 @@ second `--kit` only for agents that don't bring their own GitHub credential:
 
 ```console
 sbx create --name gps-skills --clone --kit ./.sandbox/gps-skills --kit ./.sandbox/gps-skills-github claude .
-sbx secret set github --sandbox gps-skills --command "sed -n 's/^GH_TOKEN=//p' $HOME/.config/grantspeelman/skills/gh.env"
+sbx secret set github --sandbox gps-skills --command "sed -n '/^GH_TOKEN=/{s///p;q;}' '$HOME/.config/grantspeelman/skills/gh.env'"
 sbx run --name gps-skills
 ```
 
@@ -240,7 +255,8 @@ sbx kit inspect docker.io/sbx/<agent>:latest --format yaml
 | A shell inside | `sbx exec -it gps-skills bash` |
 | Stop / start | `sbx stop gps-skills` / `.sandbox/start.sh` |
 | See the agent's branches | `git fetch sandbox-gps-skills`, then `git log sandbox-gps-skills/<branch>` |
-| Bring one over | `git checkout -b <branch> sandbox-gps-skills/<branch>` |
+| Check what it changed under `.sandbox/` | `git diff origin/HEAD...sandbox-gps-skills/<branch> -- .sandbox` |
+| Bring one over (after that check) | `git checkout -b <branch> sandbox-gps-skills/<branch>` |
 | What it reached, what was blocked | `sbx policy log` |
 
 Ask the agent to create a branch before it edits. A local sandbox stops on
@@ -342,7 +358,7 @@ remote's branches go with it. A sandbox keeps the kit it was created with.
   users inside it. Anything it installs stays in the sandbox.
 - **Kit install hooks run as root** inside the VM, and `.sandbox/start.sh`
   runs on your machine. Review changes to `.sandbox/` like any code that runs
-  with privilege, before you merge them.
+  with privilege, before you check out or merge an agent branch (step 5).
 - **stdio MCP servers run on the host**, outside the VM, if you register any
   with `sbx mcp add`. Only add servers you'd trust on the host.
 - **Network rules match hostnames**, not IPs (above). If your organization
