@@ -17,7 +17,9 @@ Add a [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) setup to the
 repo you're in, built from the template in `template/` beside this file, and
 tailor it so the repo's own build, test and lint commands work inside a
 sandbox. The template is generic. Your job is to keep its security posture as
-it is and add what this repo needs.
+it is and add what this repo needs. To run this skill from inside a
+throwaway sandbox on a repo that has no setup yet, see "Setting up a new repo
+from inside a sandbox" in the gps-skills README.
 
 sbx changes fast. Before writing any kit field, CLI flag or policy syntax that
 isn't already in the template, read it in the current docs, not from memory.
