@@ -55,8 +55,11 @@ These apply to every sandbox on the machine, not only this repo's.
 
 The first `sbx` command you run (even `sbx policy ls`) asks you to choose a
 network preset if none is set yet. Choose **3, Locked Down** (deny-all). If
-you picked Balanced by accident and haven't added any rules since,
-`sbx policy reset` and then choosing 3 is safe. Without the prompt:
+you picked Balanced by accident, `sbx policy reset` and then choosing 3 is
+safe as long as you haven't added any rules and no sandbox is running: the
+reset deletes all local rules (destinations you approved at prompts
+included) and restarts the daemon, which stops running sandboxes. Without
+the prompt:
 
 ```console
 sbx policy init deny-all
@@ -122,14 +125,14 @@ merge once the old workflow is gone.
 
 From the repo root, with your agent of choice in place of `claude`
 (`sbx run --help` lists them). The second `--kit` adds the GitHub credential;
-**leave it out for agents whose own kit already declares one**, or sbx
-refuses the combination (two kits can't both declare the `github`
-credential):
+**leave it out for agents whose own kit already declares one**: the kit spec
+says sbx must refuse two kits declaring the `github` credential (not yet
+tried):
 
 | Agent | `--kit ./.sandbox/__PROJECT__-github` |
 |---|---|
 | `claude`, `codex`, `cursor`, `devin`, `droid`, `kiro`, `shell` | Add it |
-| `copilot`, `opencode`, `docker-agent` | Leave it out: they declare their own |
+| `copilot`, `opencode`, `docker-agent` | Leave it out: they declare their own, and per the kit spec sbx must refuse both (not yet tried) |
 
 That's from Docker's published kits on 2026-11-26, and it can change. To
 check an agent yourself, look for a `credential@1` entry with
@@ -156,7 +159,9 @@ sbx run --name __PROJECT__
   deleted with the sandbox, so set it again after recreating.
 - **Commit identity:** the kit asks sbx (`git-identity@1`) to give the agent
   your host's `git config user.name` and `user.email`, so commits are yours.
-  Nothing is stored in the repo. If your host has no git identity, or sbx
+  Nothing is stored in the repo. Sharing your identity widens what the kit
+  is granted, so sbx may ask you to approve it at create time; approve it
+  (not yet confirmed whether it asks). If your host has no git identity, or sbx
   doesn't apply it, commits come out as `agent <agent@…docker.internal>`;
   set one inside instead (it lasts until `sbx rm`):
 
@@ -295,9 +300,9 @@ keeps the kit it was created with.
 - **`sbx kit validate --offline`** and an agent that brings its own `github`
   credential combined with the `-github` kit haven't been tried yet.
 
-## What's been tested
+## What the setup-sbx template has been tested with
 
-The setup-sbx template, live on the gps-skills repo on 2026-11-29 (sbx
+The template, live on the gps-skills repo on 2026-11-29 (sbx
 v0.54.1, Linux host, `claude` workload with both kits):
 the kits compose, the smoke test passes inside the VM, `SSH_AUTH_SOCK` is
 unset, `example.com` is blocked (403 from the proxy), Claude logs in and

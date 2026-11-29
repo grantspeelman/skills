@@ -294,7 +294,9 @@ for agents that need it), `sbx secret set github
 branches), ports (`sbx port ls/publish/unpublish`, the bind address and
 localhost catch), widening the policy, `sbx rm` versus `sbx reset`, the
 security notes and what CI does and doesn't check. Fill the markers, keep the
-rest, and adjust anything the survey makes wrong for this repo.
+rest, and adjust anything the survey makes wrong for this repo. Keep the
+"What the setup-sbx template has been tested with" section as it is: it
+records the template's own live test, not this repo's.
 
 If the repo has a branch ruleset or protection that requires status checks
 from its old CI (for example a dev container workflow's `image` or `smoke`

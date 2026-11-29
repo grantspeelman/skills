@@ -4,7 +4,8 @@
 # GitHub credential for __PROJECT_REPO__, as its own declaration-only mixin.
 # Add it with `--kit ./.sandbox/__PROJECT__-github` only for agents whose kit
 # doesn't already declare a `github` credential: two kits declaring the same
-# service and phase can't be combined, and sbx refuses the sandbox. As of
+# service and phase can't be combined: the kit spec says sbx must refuse the
+# sandbox (not yet tried). As of
 # 2026-11-26, Docker's copilot, opencode and docker-agent kits declare one;
 # claude, codex, cursor, devin, droid, kiro and shell don't. ../README.md says
 # how to check an agent yourself.
