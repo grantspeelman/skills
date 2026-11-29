@@ -119,9 +119,9 @@ check_token_file() {
   for $repo_id only, with Contents: read and write, Pull requests: read and write,
   Metadata: read (always included), and nothing else. Then run this and paste
   the token (it isn't shown, and stays out of command lines and history):
-    (umask 077; mkdir -p \"$(dirname "$gh_env")\"; read -rs t; printf 'GH_TOKEN=%s\\n' \"\$t\" > \"$gh_env\")
-  or write the line GH_TOKEN=<token> into $gh_env with your editor, then
-  chmod 600 \"$gh_env\""
+    (umask 077; mkdir -p \"$(dirname "$gh_env")\"; read -rs t; printf 'GH_TOKEN=%s\\n' \"\$t\" > \"$gh_env\"; chmod 600 \"$gh_env\")
+  or write the line GH_TOKEN=<token> into $gh_env with your editor and
+  chmod 600 it."
     if [ ! -f "$gh_env" ]; then
         die "no token file at $gh_env.
 $how"
@@ -172,6 +172,7 @@ create() {
 # shellcheck disable=SC2016 # runs inside the sandbox, where $WORKSPACE_DIR is set
 inspect_sandbox='
 cd "$WORKSPACE_DIR" 2>/dev/null || { echo "LOST: could not open the workspace to check it"; exit 0; }
+git rev-parse --git-dir >/dev/null 2>&1 || { echo "LOST: $WORKSPACE_DIR is not a git repository"; exit 0; }
 wt=
 git worktree list --porcelain | while read -r k v; do
     case "$k" in

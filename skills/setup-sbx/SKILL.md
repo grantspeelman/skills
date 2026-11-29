@@ -360,8 +360,10 @@ the host-wide settings, the token in `~/.config/<owner>/<repo>/gh.env` with
 `chmod 600`, then `.sandbox/start.sh`. Point out that `start.sh` runs on
 their machine from the working tree, so even checking out an agent branch
 makes the next run use the agent's version: review `git diff
-origin/HEAD...sandbox-<slug>/<branch> -- .sandbox` before checking out or
-merging. Point out
+origin/HEAD sandbox-<slug>/<branch> -- .sandbox` (the two-dot form, so the whole
+difference from the default branch; `git remote set-head origin --auto` if
+`origin/HEAD` isn't set) before checking out or merging, and the same for the
+`sbx/<name>/<branch>` branches `--reset` leaves. Point out
 that the host-wide settings in step 2 of the README affect every sandbox on
 their machine, that clone mode still lets the agent read untracked files
 such as `.env`, and that `git push` through the proxy was verified on

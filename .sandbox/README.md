@@ -105,7 +105,7 @@ file outside the repo, where `start.sh` looks for it:
 
 ```console
 # paste the token at the prompt; it isn't shown, and stays out of command lines and history
-(umask 077; mkdir -p ~/.config/grantspeelman/skills; read -rs t; printf 'GH_TOKEN=%s\n' "$t" > ~/.config/grantspeelman/skills/gh.env)
+(umask 077; mkdir -p ~/.config/grantspeelman/skills; read -rs t; printf 'GH_TOKEN=%s\n' "$t" > ~/.config/grantspeelman/skills/gh.env; chmod 600 ~/.config/grantspeelman/skills/gh.env)
 ```
 
 Or write the line `GH_TOKEN=<token>` into that file with your editor and
@@ -193,7 +193,10 @@ sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
   detached HEAD with commits on no branch (in any worktree) is branched as
   `sbx-detached-<sha>` inside first, so it's saved too. What can't be saved
   this way, uncommitted changes in any worktree and stashes, is listed, and it
-  asks before going on; then `sbx rm` asks too.
+  asks before going on; then `sbx rm` asks too. Afterwards the saved work is
+  in local `sbx/<sandbox>/<branch>` branches and the `sandbox-<name>` remote
+  is gone: review them the same way before checking one out,
+  `git diff origin/HEAD sbx/<sandbox>/<branch> -- .sandbox`.
 - **herdr:** under [herdr](https://herdr.dev/docs/agents/) (`HERDR_SOCKET_PATH`
   set), `start.sh` runs sbx with `HERDR_AGENT=<agent>` so herdr can tell
   which agent is running. Not yet tried.
@@ -204,11 +207,14 @@ sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
   you check out or merge an agent branch:
 
   ```console
-  git diff origin/HEAD...sandbox-gps-skills/<branch> -- .sandbox
+  git diff origin/HEAD sandbox-gps-skills/<branch> -- .sandbox
   ```
 
   (or look at it in a separate `git worktree` and don't run `start.sh` from
-  there). `start.sh` doesn't check itself: the checked-out copy would be the
+  there). The two-dot diff shows exactly what would run compared with your
+  default branch, including a branch that undoes a newer fix there. If
+  `origin/HEAD` isn't set in your clone, `git remote set-head origin --auto`
+  sets it. `start.sh` doesn't check itself: the checked-out copy would be the
   one running the check.
 - It never changes host-wide sbx settings or policy (step 2 is yours).
 
@@ -255,7 +261,7 @@ sbx kit inspect docker.io/sbx/<agent>:latest --format yaml
 | A shell inside | `sbx exec -it gps-skills bash` |
 | Stop / start | `sbx stop gps-skills` / `.sandbox/start.sh` |
 | See the agent's branches | `git fetch sandbox-gps-skills`, then `git log sandbox-gps-skills/<branch>` |
-| Check what it changed under `.sandbox/` | `git diff origin/HEAD...sandbox-gps-skills/<branch> -- .sandbox` |
+| Check what it changed under `.sandbox/` | `git diff origin/HEAD sandbox-gps-skills/<branch> -- .sandbox` |
 | Bring one over (after that check) | `git checkout -b <branch> sandbox-gps-skills/<branch>` |
 | What it reached, what was blocked | `sbx policy log` |
 
