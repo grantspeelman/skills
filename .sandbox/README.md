@@ -1,4 +1,4 @@
-# Docker Sandbox for __PROJECT__
+# Docker Sandbox for gps-skills
 
 Run a coding agent (Claude Code, Codex, Copilot, ...) on this repo with
 permission prompts off, inside a [Docker Sandbox](https://docs.docker.com/ai/sandboxes/):
@@ -11,12 +11,16 @@ What's here:
 
 | Path | What it is |
 |---|---|
-| `.sbx/__PROJECT__/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, dependency install and agent notes onto whichever agent you pick. |
-| `.sbx/__PROJECT__-github/` | A second mixin with the GitHub credential, for agents that don't bring their own (see [step 5](#5-create-the-sandbox-give-it-the-token-start-the-agent)). |
-| `.sbx/__PROJECT__/files/setup.sh` | Runs on every sandbox start: installs dependencies when the lockfiles change and starts services. |
-| `.sbx/compose.yaml` | Backing services, run on the sandbox's own Docker Engine (if this repo has any). |
-| `.sbx/smoke-test.sh` | Checks the environment works. |
+| `.sandbox/gps-skills/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, dependency install and agent notes onto whichever agent you pick. |
+| `.sandbox/gps-skills-github/` | A second mixin with the GitHub credential, for agents that don't bring their own (see [step 5](#5-create-the-sandbox-give-it-the-token-start-the-agent)). |
+| `.sandbox/gps-skills/files/setup.sh` | Runs on every sandbox start: installs dependencies when the lockfiles change and starts services. |
+| `.sandbox/compose.yaml` | Backing services, run on the sandbox's own Docker Engine (if this repo has any). |
+| `.sandbox/smoke-test.sh` | Checks the environment works. |
 | `.github/workflows/sbx-ci.yml` | Builds the kit and runs the smoke test in plain Docker, and scans the history for secrets. It doesn't run the microVM: see [What CI checks](#what-ci-checks). |
+
+The folder is `.sandbox/`, not `.sbx/`: sbx puts `.sbx` in the agent's global
+gitignore inside the sandbox, so new files under a `.sbx/` folder couldn't be
+committed there.
 
 ## First run
 
@@ -49,13 +53,20 @@ sbx login
 
 These apply to every sandbox on the machine, not only this repo's.
 
+The first `sbx` command you run (even `sbx policy ls`) asks you to choose a
+network preset if none is set yet. Choose **3, Locked Down** (deny-all). If
+you picked Balanced by accident and haven't added any rules since,
+`sbx policy reset` and then choosing 3 is safe. Without the prompt:
+
 ```console
 sbx policy init deny-all
 sbx settings set ssh.agentForwardingEnabled false
 sbx daemon restart
 ```
 
-- **deny-all** blocks all egress except what a rule or kit allows. This kit
+- **deny-all** blocks all egress except what a rule or kit allows. A blocked
+  HTTPS request gets an HTTP 403 from the sandbox proxy, not a connection
+  error. This kit
   allows the hosts below; your agent's kit allows its model provider. If you
   already chose a preset, `init` refuses; `sbx policy ls` shows it.
   `sbx policy reset` starts over, but it **deletes every local rule you've
@@ -75,7 +86,7 @@ or a key file sitting in the repo. Move real secrets somewhere outside it.
 ### 4. Make a GitHub token for this repo only
 
 Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
-with **Repository access: only `__PROJECT_REPO__`** and:
+with **Repository access: only `grantspeelman/skills`** and:
 
 | Permission | Access | Why |
 |---|---|---|
@@ -86,11 +97,26 @@ with **Repository access: only `__PROJECT_REPO__`** and:
 
 Add Issues or others as you need them, and give it an expiry.
 
+To check what a token can do, look at the token itself, not
+`gh api repos/grantspeelman/skills --jq .permissions` (that shows **your** role on the repo,
+`admin: true` for an owner, whatever the token allows). With the token in
+`GH_TOKEN` on the host:
+
+```console
+gh api -i repos/grantspeelman/skills | grep -i github-authentication-token-expiration   # a fine-grained token shows its expiry, and no x-oauth-scopes header
+gh api repos/grantspeelman/skills/hooks       # expect 403 "Resource not accessible by personal access token": no Administration
+```
+
 The token can still push to `main`, so protect it with a
-[ruleset](https://github.com/__PROJECT_REPO__/settings/rules): target the
+[ruleset](https://github.com/grantspeelman/skills/settings/rules): target the
 default branch, require a pull request, block force pushes and deletion, and
 add **no bypass**. A bypass for you also covers the token, since the token acts
 as you. That means every change, from the host too, lands through a PR.
+
+If the ruleset requires status checks from an older CI (for example a dev
+container workflow's `image` or `smoke` jobs), change the required checks to
+this setup's job, `kit` from `.github/workflows/sbx-ci.yml`, or no PR can
+merge once the old workflow is gone.
 
 ### 5. Create the sandbox, give it the token, start the agent
 
@@ -100,7 +126,7 @@ From the repo root, with your agent of choice in place of `claude`
 refuses the combination (two kits can't both declare the `github`
 credential):
 
-| Agent | `--kit ./.sbx/__PROJECT__-github` |
+| Agent | `--kit ./.sandbox/gps-skills-github` |
 |---|---|
 | `claude`, `codex`, `cursor`, `devin`, `droid`, `kiro`, `shell` | Add it |
 | `copilot`, `opencode`, `docker-agent` | Leave it out: they declare their own |
@@ -114,44 +140,54 @@ sbx kit inspect docker.io/sbx/<agent>:latest --format yaml
 ```
 
 ```console
-sbx create --name __PROJECT__ --clone --kit ./.sbx/__PROJECT__ --kit ./.sbx/__PROJECT__-github __PROJECT_PORTS__ claude .
-sbx secret set github --sandbox __PROJECT__
-sbx run --name __PROJECT__
+sbx create --name gps-skills --clone --kit ./.sandbox/gps-skills --kit ./.sandbox/gps-skills-github claude .
+sbx secret set github --sandbox gps-skills
+sbx run --name gps-skills
 ```
 
 - `create` builds the kit and makes the sandbox with the agent working on a
   private clone of this repo, at the commit you have checked out. Commit
   anything you want it to see first. `--clone`, `--kit` and `--publish` only
-  take effect at create time. With `./.sbx/__PROJECT__-github`, sbx asks you once to
+  take effect at create time. With `./.sandbox/gps-skills-github`, sbx asks you once to
   approve its `github` credential request (for `api.github.com` and
   `github.com`); approve it, or git push and `gh` won't authenticate.
 - `secret set` prompts for the token. `--sandbox` scopes it to this sandbox,
   so other sandboxes don't get it. It takes effect without a restart. It's
   deleted with the sandbox, so set it again after recreating.
+- **Commit identity:** the kit asks sbx (`git-identity@1`) to give the agent
+  your host's `git config user.name` and `user.email`, so commits are yours.
+  Nothing is stored in the repo. If your host has no git identity, or sbx
+  doesn't apply it, commits come out as `agent <agent@…docker.internal>`;
+  set one inside instead (it lasts until `sbx rm`):
+
+  ```console
+  sbx exec gps-skills git config --global user.name "Your Name"
+  sbx exec gps-skills git config --global user.email "you@example.com"
+  ```
 - `run` attaches to the agent. Built-in agents start with their own
   permission-skipping defaults; flags after `--` are added to them, e.g.
-  `sbx run --name __PROJECT__ -- --model sonnet`.
+  `sbx run --name gps-skills -- --model sonnet`.
 
 The first create takes a while (agent image pull, kit build); later starts
 take seconds. `setup.sh` runs alongside the agent, so dependencies may still be
 installing for the first minute. Its log:
-`sbx exec __PROJECT__ cat /var/log/sbx-kit-startup.log`.
+`sbx exec gps-skills cat /var/log/sbx-kit-startup.log`.
 
 Check the environment:
 
 ```console
-sbx exec __PROJECT__ bash -c 'cd "$WORKSPACE_DIR" && .sbx/smoke-test.sh'
+sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
 ```
 
 ## Day to day
 
 | Task | Command |
 |---|---|
-| Re-attach | `sbx run --name __PROJECT__` |
-| A shell inside | `sbx exec -it __PROJECT__ bash` |
-| Stop / start | `sbx stop __PROJECT__` / `sbx run --name __PROJECT__` |
-| See the agent's branches | `git fetch sandbox-__PROJECT__`, then `git log sandbox-__PROJECT__/<branch>` |
-| Bring one over | `git checkout -b <branch> sandbox-__PROJECT__/<branch>` |
+| Re-attach | `sbx run --name gps-skills` |
+| A shell inside | `sbx exec -it gps-skills bash` |
+| Stop / start | `sbx stop gps-skills` / `sbx run --name gps-skills` |
+| See the agent's branches | `git fetch sandbox-gps-skills`, then `git log sandbox-gps-skills/<branch>` |
+| Bring one over | `git checkout -b <branch> sandbox-gps-skills/<branch>` |
 | What it reached, what was blocked | `sbx policy log` |
 
 Ask the agent to create a branch before it edits. A local sandbox stops on
@@ -160,36 +196,41 @@ ports) work only while it runs: start it with `sbx run --name <name>` (or any
 `sbx exec`) first. The agent can also push its branch to `origin` and open a
 PR itself, using the token.
 
-**Unverified: `git push` over HTTPS.** The `__PROJECT__-github` kit's `credential@1` entry asks
-the proxy to put the token on requests to `github.com` and `api.github.com`
-as `Authorization: Bearer <token>`, the form Docker's own `gh` kit uses (sbx
-ignores the spec's basic-auth `scheme` in v3 kits). Docker documents that for
-`gh`, not for git's push, and GitHub may or may not accept a Bearer header on
-git's endpoints. With an agent that brings its own `github` credential, that
-kit decides which hosts get the token. git's credential helper only supplies
-the placeholder. Try a
-push once on a throwaway branch before relying on it; if it fails, push from
-the host after `git fetch sandbox-<name>`.
+To push the agent's work yourself, fetch it into your normal checkout, the one
+your own GitHub login works in, and push from there or with `gh`. A fresh
+clone made only for the sandbox has no GitHub login, so `git push` from it
+stops to ask for a username.
+
+**git push over HTTPS** goes through the proxy: the `gps-skills-github` kit's
+`credential@1` entry has it put the token on requests to `github.com` and
+`api.github.com` as `Authorization: Bearer <token>`, the form Docker's own
+`gh` kit uses (sbx ignores the spec's basic-auth `scheme` in v3 kits). git's
+credential helper only supplies the placeholder. Verified 2026-11-29 with sbx
+v0.54.1 on the `claude` workload with both kits: `git push` and `gh api`
+from inside worked with a fine-grained token. With an agent that brings its
+own `github` credential, that kit decides which hosts get the token. If a push
+ever fails, `git fetch sandbox-<name>` and push from your normal checkout.
 
 ## Ports
 
-__PROJECT_PORTS_DOCS__
+This repo has no dev servers, so the `sbx create` line publishes nothing.
+If you add one, add `--publish <port>` to that line.
 
 `--publish <port>` binds `127.0.0.1` on the host (tcp4) on a port the OS
 picks, so only your machine can reach it. Find the mapping, which changes on
 every start:
 
 ```console
-sbx port ls __PROJECT__
+sbx port ls gps-skills
 ```
 
 Add or remove one on a running sandbox (`--publish` on `run` is ignored once
 the sandbox exists):
 
 ```console
-sbx port publish __PROJECT__ 8080          # OS-assigned host port
-sbx port publish __PROJECT__ 8080:8080     # fixed host port
-sbx port unpublish __PROJECT__ 8080
+sbx port publish gps-skills 8080          # OS-assigned host port
+sbx port publish gps-skills 8080:8080     # fixed host port
+sbx port unpublish gps-skills 8080
 ```
 
 A dev server must listen on all interfaces inside the sandbox, `0.0.0.0` (or
@@ -207,16 +248,17 @@ allow. This kit allows:
 
 - `github.com`, `api.github.com`, `codeload.github.com` (port 443 only, so no
   SSH)
-__PROJECT_NETWORK_DOCS__
+
+Nothing else: the repo has no packages to fetch.
 
 If something is blocked (`sbx policy log` shows it), widen the policy:
 
 ```console
-sbx policy allow network --sandbox __PROJECT__ registry.example.com   # this sandbox only
+sbx policy allow network --sandbox gps-skills registry.example.com   # this sandbox only
 sbx policy allow network registry.example.com                          # every sandbox
 ```
 
-Or add the host to `runtime.allow` in `.sbx/__PROJECT__/__PROJECT__.yaml`, so
+Or add the host to `runtime.allow` in `.sandbox/gps-skills/gps-skills.yaml`, so
 it's reviewed and shared with the repo; that takes a new sandbox. Rules scoped
 to a sandbox go when it's removed. A deny rule beats any allow, a kit's
 included. Hostname rules match the name a connection gives (TLS SNI or HTTP
@@ -227,10 +269,10 @@ reached.
 
 | Command | What it deletes |
 |---|---|
-| `sbx rm __PROJECT__` | The VM and everything in it: the clone with **any unpushed or unfetched work**, installed dependencies, service containers and their data, the `sandbox-__PROJECT__` remote on the host, policy rules and secrets scoped to it. Your checkout is untouched. |
+| `sbx rm gps-skills` | The VM and everything in it: the clone with **any unpushed or unfetched work**, installed dependencies, service containers and their data, the `sandbox-gps-skills` remote on the host, policy rules and secrets scoped to it. Your checkout is untouched. |
 | `sbx reset` | **Everything sbx has**: every sandbox, the image cache, all local policy rules (the deny-all preset included), all stored secrets (unless `--preserve-secrets`), and your sign-in. |
 
-Before `sbx rm`, `git fetch sandbox-__PROJECT__` to keep the agent's work.
+Before `sbx rm`, `git fetch sandbox-gps-skills` to keep the agent's work.
 To recreate with a changed kit, `sbx rm`, then the three commands in
 [step 5](#5-create-the-sandbox-give-it-the-token-start-the-agent). A sandbox
 keeps the kit it was created with.
@@ -245,20 +287,32 @@ keeps the kit it was created with.
 - **The agent has sudo inside the VM.** The VM boundary is the control, not
   users inside it. Anything it installs stays in the sandbox.
 - **Kit install hooks run as root** inside the VM. Review changes to
-  `.sbx/` like any code that runs with privilege.
+  `.sandbox/` like any code that runs with privilege.
 - **stdio MCP servers run on the host**, outside the VM, if you register any
   with `sbx mcp add`. Only add servers you'd trust on the host.
 - **Network rules match hostnames**, not IPs (above). If your organization
   sets a sandbox policy, kit and local rules can't go beyond it.
 - **`--kit` is experimental** in sbx, as are `sbx kit` commands; flags and
   formats may change between releases.
-- **git push through the proxy is unverified** until you've tried it (above).
+- **`sbx kit validate --offline`** and an agent that brings its own `github`
+  credential combined with the `-github` kit haven't been tried yet.
+
+## What's been tested
+
+The setup-sbx template, live on the gps-skills repo on 2026-11-29 (sbx
+v0.54.1, Linux host, `claude` workload with both kits):
+the kits compose, the smoke test passes inside the VM, `SSH_AUTH_SOCK` is
+unset, `example.com` is blocked (403 from the proxy), Claude logs in and
+works under deny-all, `git push` and `gh api` work with a fine-grained token,
+and `git fetch sandbox-<name>` brings the work back. Not tried yet:
+`sbx kit validate --offline`, and copilot (or another agent with its own
+`github` credential) together with the `-github` kit.
 
 ## What CI checks
 
 `.github/workflows/sbx-ci.yml` builds the kit with Docker Buildx (which
 validates the descriptor), copies its overlay onto Docker's published shell
-workload, runs `.sbx/smoke-test.sh` in plain Docker, and scans the full
+workload, runs `.sandbox/smoke-test.sh` in plain Docker, and scans the full
 history with gitleaks. **It doesn't exercise the microVM**: no network
 policy, credential proxy, SSH-agent or services checks. GitHub's Linux
 runners have KVM, but sbx needs a Docker sign-in and Docker doesn't document
@@ -268,12 +322,23 @@ them ("is a v3 source kit and this load path has no kit builder
 configured"), so CI doesn't run it either. Run these on your machine:
 
 ```console
-sbx kit validate ./.sbx/__PROJECT__
-sbx kit validate ./.sbx/__PROJECT__-github
+sbx kit validate ./.sandbox/gps-skills
+sbx kit validate ./.sandbox/gps-skills-github
 ```
 
 and the smoke test above, which checks the boundary when run inside a sandbox.
 
 ## Project toolchain
 
-__PROJECT_TOOLCHAIN_DOCS__
+The overlay (`.sandbox/gps-skills/gps-skills.dockerfile`) adds two pinned,
+SHA-256-checked static binaries on top of the agent's workload:
+
+| Tool | Version | Why |
+|---|---|---|
+| ShellCheck | 0.11.0 | Lints the skills' bash scripts; the smoke test runs it |
+| gitleaks | 8.30.1 | Scans commits for secrets before they're pushed; CI scans the full history too |
+
+Everything else (bash, git, gh, Python for scripts) comes from the agent's
+workload. To bump a pin, change the version and both checksums together,
+taken from the release's published checksums, and the version checks in
+`.sandbox/smoke-test.sh`. The CI workflow's gitleaks pin is separate.

@@ -5,7 +5,7 @@
 # and safe to run twice at once (the agent or the smoke test may run it too).
 #   • Dependencies: installed with the lockfile-respecting command, skipped
 #     while the lockfiles hash to what the last good install recorded.
-#   • Services: .sbx/compose.yaml, if the repo has one, started on the
+#   • Services: .sandbox/compose.yaml, if the repo has one, started on the
 #     sandbox's own Docker Engine. Nothing privileged, no host socket.
 # Output goes to /var/log/sbx-kit-startup.log inside the sandbox.
 #
@@ -32,7 +32,7 @@ if ! git -C "$ws" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 cd "$ws"
 
-state="${XDG_STATE_HOME:-$HOME/.local/state}/sbx-__PROJECT__"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/sbx-gps-skills"
 mkdir -p "$state"
 # One run at a time; a second waits for the first.
 if command -v flock >/dev/null 2>&1; then
@@ -52,7 +52,7 @@ status=0
 #   deps_install    the lockfile-respecting install command
 deps_lockfiles=()
 
-# __PROJECT_SETUP__
+# This repo has no dependencies to install.
 
 missing=()
 for f in "${deps_lockfiles[@]}"; do [ -f "$f" ] || missing+=("$f"); done
@@ -76,7 +76,7 @@ elif [ ${#deps_lockfiles[@]} -gt 0 ]; then
 fi
 
 # ---- Services ------------------------------------------------------------
-compose=.sbx/compose.yaml
+compose=.sandbox/compose.yaml
 if [ -f "$compose" ]; then
     # The sandbox's Docker Engine may still be starting.
     for _ in $(seq 1 60); do
@@ -86,10 +86,10 @@ if [ -f "$compose" ]; then
     if ! docker info >/dev/null 2>&1; then
         log "Docker Engine isn't answering; services not started"
         status=1
-    elif docker compose -f "$compose" -p sbx-__PROJECT__ up -d --wait 9>&-; then
+    elif docker compose -f "$compose" -p sbx-gps-skills up -d --wait 9>&-; then
         log "services up"
     else
-        log "services failed to start: docker compose -f $compose -p sbx-__PROJECT__ logs"
+        log "services failed to start: docker compose -f $compose -p sbx-gps-skills logs"
         status=1
     fi
 fi

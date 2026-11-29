@@ -39,6 +39,15 @@ capabilities:
           - codeload.github.com:443
           # __PROJECT_NETWORK__
 
+  # Commit identity: sbx gives the agent user the host's git user.name and
+  # user.email as global defaults, so nothing about the user is stored in the
+  # repo. Identical requests from other kits collapse into one. Optional, so
+  # the sandbox still starts on a host with no git identity; ../README.md
+  # says how to set one inside then.
+  - type: com.docker.sandbox/git-identity@1
+    optional: true
+    description: Attribute commits to your host Git identity
+
   - type: com.docker.sandbox/lifecycle@1
     config:
       install:
@@ -67,7 +76,7 @@ capabilities:
       content: |
         ## __PROJECT__ sandbox
 
-        This sandbox was set up for __PROJECT_REPO__ by the `.sbx/` kit in the
+        This sandbox was set up for __PROJECT_REPO__ by the `.sandbox/` kit in the
         repository. You work in your own clone; the user fetches your branches
         from the host, or you push them to `origin`.
 
@@ -81,5 +90,5 @@ capabilities:
           alongside you, so if something is missing right after start, wait for
           it or run it yourself (it's safe to re-run). Its log is
           `/var/log/sbx-kit-startup.log`.
-        - `.sbx/smoke-test.sh` checks the environment works.
+        - `.sandbox/smoke-test.sh` checks the environment works.
         - __PROJECT_PORTS__

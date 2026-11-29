@@ -1,4 +1,4 @@
-# Builds and tests the .sbx/ kit without a sandbox. GitHub's hosted Linux
+# Builds and tests the .sandbox/ kit without a sandbox. GitHub's hosted Linux
 # runners expose /dev/kvm, but sbx needs a Docker sign-in (`sbx login`, a
 # personal access token as a CI secret) and Docker doesn't document local
 # sandboxes on these runners, so this workflow doesn't run sbx. Nor does it
@@ -6,7 +6,7 @@
 # nor a sign-in, but sbx v0.54.1 refused this kit without them ("is a v3
 # source kit and this load path has no kit builder configured"). So it doesn't
 # exercise the microVM, the network policy or the credential proxy;
-# .sbx/README.md says how to check those on your own machine. It checks:
+# .sandbox/README.md says how to check those on your own machine. It checks:
 #   • both descriptors (the main kit and the GitHub credential kit), by
 #     building them with Docker Buildx and the docker/sandbox-kit:3 frontend,
 #     which validates them;
@@ -27,8 +27,8 @@ jobs:
   kit:
     runs-on: ubuntu-24.04
     env:
-      KIT: .sbx/__PROJECT__
-      GITHUB_KIT: .sbx/__PROJECT__-github
+      KIT: .sandbox/__PROJECT__
+      GITHUB_KIT: .sandbox/__PROJECT__-github
       # Docker's v3 shell workload (Debian 13, the agent user, git, gh, curl),
       # standing in for whichever agent workload you run. Pinned by digest.
       WORKLOAD: docker.io/sbx/shell:1.0.0@sha256:897303c25b0eef2a4464a99efccb1d65bb3083d7180041c045aadeaa5022f0b2
@@ -43,11 +43,11 @@ jobs:
 
       - name: Check scripts parse
         run: |
-          for f in .sbx/smoke-test.sh "$KIT"/files/*; do bash -n "$f"; done
+          for f in .sandbox/smoke-test.sh "$KIT"/files/*; do bash -n "$f"; done
 
       - name: Validate compose file
-        if: hashFiles('.sbx/compose.yaml') != ''
-        run: docker compose -f .sbx/compose.yaml config --quiet
+        if: hashFiles('.sandbox/compose.yaml') != ''
+        run: docker compose -f .sandbox/compose.yaml config --quiet
 
       - name: Build the kit (validates the descriptor)
         run: docker buildx build -f "$KIT/__PROJECT__.yaml" "$KIT"
@@ -75,7 +75,7 @@ jobs:
           # The runner's uid, so the checkout is writable and git trusts it.
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e WORKSPACE_DIR=/workspace -v "$PWD:/workspace" -w /workspace \
-            --entrypoint bash sbx-test:ci .sbx/smoke-test.sh
+            --entrypoint bash sbx-test:ci .sandbox/smoke-test.sh
 
       - name: Secret scan (full history)
         run: |

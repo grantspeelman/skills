@@ -2,7 +2,7 @@
 # Copy the sbx template into a target repo and fill in its name.
 #   render.sh <target-repo> <project-slug>
 # __PROJECT__ becomes the slug, in file contents and paths (the kit lives in
-# .sbx/<slug>/), and __PROJECT_REPO__ the repo's owner/name from its origin
+# .sandbox/<slug>/), and __PROJECT_REPO__ the repo's owner/name from its origin
 # remote (the slug if there's no remote).
 # Refuses to overwrite: if any file it would write already exists in the
 # target, it lists them and exits 3 without writing anything. Leaves the other

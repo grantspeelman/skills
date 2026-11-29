@@ -1,8 +1,8 @@
 # syntax=docker/sandbox-kit:3
-# The frontend tag floats on purpose; see ../__PROJECT__/__PROJECT__.yaml.
+# The frontend tag floats on purpose; see ../gps-skills/gps-skills.yaml.
 #
-# GitHub credential for __PROJECT_REPO__, as its own declaration-only mixin.
-# Add it with `--kit ./.sbx/__PROJECT__-github` only for agents whose kit
+# GitHub credential for grantspeelman/skills, as its own declaration-only mixin.
+# Add it with `--kit ./.sandbox/gps-skills-github` only for agents whose kit
 # doesn't already declare a `github` credential: two kits declaring the same
 # service and phase can't be combined, and sbx refuses the sandbox. As of
 # 2026-11-26, Docker's copilot, opencode and docker-agent kits declare one;
@@ -19,9 +19,9 @@
 # with 401).
 schemaVersion: "3"
 kind: mixin
-displayName: __PROJECT__ GitHub credential
+displayName: gps-skills GitHub credential
 description: >-
-  Repo-scoped GitHub token for git and gh in __PROJECT_REPO__'s sandbox, held
+  Repo-scoped GitHub token for git and gh in grantspeelman/skills's sandbox, held
   by the host proxy, for agents that don't declare their own.
 
 capabilities:

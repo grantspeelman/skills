@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that the sandbox environment is fit for __PROJECT__. Run it from the
 # workspace root, inside the sandbox:
-#   sbx exec <sandbox> bash -c 'cd "$WORKSPACE_DIR" && .sbx/smoke-test.sh'
+#   sbx exec <sandbox> bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
 # CI (.github/workflows/sbx-ci.yml) runs it in plain Docker, on Docker's shell
 # workload with this kit's overlay copied on top, so the checks that need a
 # real sandbox (network policy, SSH agent, services) only run where
@@ -24,6 +24,13 @@ pass "GitHub SSH remotes go over HTTPS"
 printf 'protocol=https\nhost=github.com\n\n' | GIT_TERMINAL_PROMPT=0 git credential fill 2>/dev/null \
     | grep -qx 'username=x-access-token' || fail "git has no credential helper for github.com"
 pass "git has the proxy-managed credential helper for github.com"
+if [ -n "$(git config user.name || true)" ] && [ -n "$(git config user.email || true)" ]; then
+    pass "git identity set ($(git config user.name))"
+elif in_sandbox; then
+    fail "no git user.name/user.email (commits would be agent@...docker.internal). Set your host's git identity and recreate, or from the host: sbx exec <sandbox> git config --global user.name 'Your Name'; sbx exec <sandbox> git config --global user.email you@example.com"
+else
+    skip "git identity (not set here; sbx supplies it inside a sandbox)"
+fi
 
 echo "# dependency setup"
 "$lib/setup.sh" "$PWD" || fail "setup.sh failed"
@@ -41,12 +48,14 @@ echo "# sandbox boundary"
 if in_sandbox; then
     [ -z "${SSH_AUTH_SOCK:-}" ] || fail "an SSH agent is forwarded (SSH_AUTH_SOCK=$SSH_AUTH_SOCK)"
     pass "no SSH agent"
+    # The proxy answers a blocked host with HTTP 403, which curl -f treats as
+    # a failure, so a 403 and a refused connection both count as blocked.
     if curl -fsS --max-time 15 -o /dev/null https://example.com/ 2>/dev/null; then
         fail "example.com is reachable: is the host-wide policy deny-all? (sbx policy ls)"
     fi
     pass "a host outside the allowlist is blocked"
-    if [ -f .sbx/compose.yaml ]; then
-        running="$(docker compose -f .sbx/compose.yaml -p sbx-__PROJECT__ ps --status running --quiet)"
+    if [ -f .sandbox/compose.yaml ]; then
+        running="$(docker compose -f .sandbox/compose.yaml -p sbx-__PROJECT__ ps --status running --quiet)"
         [ -n "$running" ] || fail "no services running"
         pass "services running"
     fi
