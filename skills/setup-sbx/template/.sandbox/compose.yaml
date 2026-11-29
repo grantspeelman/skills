@@ -1,0 +1,14 @@
+# Backing services for __PROJECT__, run on the sandbox's own Docker Engine by
+# the kit's startup hook (docker compose -p sbx-__PROJECT__ up -d --wait). They
+# live and die with the sandbox: `sbx rm` deletes their containers and data.
+# Not for the app itself, which the agent runs directly.
+#
+# Rules: image pinned to the version the repo uses, with an @sha256 digest
+# fetched from the registry (never written from memory); a healthcheck, so
+# `up --wait` means ready; a named volume for data; obviously-local dev
+# credentials only; nothing privileged and no Docker socket mounts. Ports are
+# published on the sandbox's loopback for the app and agent; the host reaches
+# them only if you `sbx port publish` them. Delete this file if the repo needs
+# no services.
+services:
+  # __PROJECT_SERVICES__

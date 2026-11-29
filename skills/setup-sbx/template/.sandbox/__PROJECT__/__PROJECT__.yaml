@@ -1,0 +1,94 @@
+# syntax=docker/sandbox-kit:3
+# The frontend tag floats (3 was sha256:fcd2684c83ae… on 2026-11-26) on
+# purpose: Docker's docs and every example kit use exactly this line, and sbx
+# reads it to recognise a v3 kit, so a digest-pinned line may not be accepted.
+# Mixin kit for working on __PROJECT_REPO__ in a Docker Sandbox, with any agent
+# workload (claude, codex, ...). It layers onto the agent you pick at
+# `sbx create` time and adds what this repo needs: the toolchain (built from
+# __PROJECT__.dockerfile beside this file), the hosts the repo reaches, git to
+# GitHub over HTTPS, dependency install and backing services on every start,
+# and notes for the agent. Agent and model-provider hosts come from the
+# agent's own kit, not from here. See ../README.md for how to use it.
+#
+# Format: https://docs.docker.com/ai/sandboxes/customize/author/ and
+# https://github.com/docker/sandbox-kit-spec/blob/main/docs/spec/SPEC-v3.md
+schemaVersion: "3"
+kind: mixin
+displayName: __PROJECT__ dev environment
+description: >-
+  Toolchain, network allowlist, git over HTTPS, dependency install and
+  backing services for __PROJECT_REPO__, for any agent workload.
+
+# __PROJECT_PORTS__
+
+capabilities:
+  # Egress. The host-wide preset is deny-all (see ../README.md), so these
+  # are the only hosts this kit opens, for the agent's steady state. Deny
+  # beats allow, and a user's own deny rule beats these. Ports are stated so
+  # that github.com can't be reached over SSH (22). The toolchain download
+  # in the dockerfile runs on the builder's network and needs no rule here.
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          # git over HTTPS (clone, fetch, push).
+          - github.com:443
+          # gh and the GitHub REST/GraphQL API.
+          - api.github.com:443
+          # Source tarballs (gh, package managers fetching from GitHub).
+          - codeload.github.com:443
+          # __PROJECT_NETWORK__
+
+  # Commit identity: sbx gives the agent user the host's git user.name and
+  # user.email as global defaults, so nothing about the user is stored in the
+  # repo. Identical requests from other kits collapse into one. Optional, so
+  # the sandbox still starts on a host with no git identity; ../README.md
+  # says how to set one inside then.
+  - type: com.docker.sandbox/git-identity@1
+    optional: true
+    description: Attribute commits to your host Git identity
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        # Once, at create, as root: git rewrites GitHub SSH remotes to HTTPS
+        # and gets a credential helper that hands it the GH_TOKEN placeholder
+        # (a fallback, so git never prompts). The token itself comes from the
+        # github credential: the agent's own kit declares it (copilot,
+        # opencode, docker-agent) or ../<slug>-github/ does.
+        - command: /usr/local/libexec/sbx-__PROJECT__/install-git-https.sh
+          user: "0"
+          description: Send GitHub git traffic over HTTPS
+      startup:
+        # Every start, alongside the agent (it doesn't wait for this), as
+        # the agent user. The script is idempotent and keyed on lockfile
+        # hashes, so a start with nothing changed costs a few seconds. Its
+        # output is in /var/log/sbx-kit-startup.log.
+        - command: /usr/local/libexec/sbx-__PROJECT__/setup.sh
+          env: [WORKSPACE_DIR]
+          description: Install dependencies and start services
+
+  # Notes for whichever agent runs, added to its AGENTS.md / CLAUDE.md index.
+  # Only @1: the spec library refuses a kit selecting both @1 and @2.
+  - type: com.docker.sandbox/agent-context@1
+    optional: true
+    config:
+      content: |
+        ## __PROJECT__ sandbox
+
+        This sandbox was set up for __PROJECT_REPO__ by the `.sandbox/` kit in the
+        repository. You work in your own clone; the user fetches your branches
+        from the host, or you push them to `origin`.
+
+        - Network egress is deny-by-default. If a request is refused, the host
+          isn't allowlisted. Say so and ask; don't work around it.
+        - git reaches GitHub over HTTPS only. SSH remotes are rewritten to HTTPS
+          and there is no SSH agent. Authentication is proxy-managed: never
+          print, copy or ask for a token, and don't run `gh auth login`.
+        - Dependencies are installed, and backing services started, by
+          `/usr/local/libexec/sbx-__PROJECT__/setup.sh` on every start. It runs
+          alongside you, so if something is missing right after start, wait for
+          it or run it yourself (it's safe to re-run). Its log is
+          `/var/log/sbx-kit-startup.log`.
+        - `.sandbox/smoke-test.sh` checks the environment works.
+        - __PROJECT_PORTS__

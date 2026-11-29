@@ -1,0 +1,377 @@
+---
+name: setup-sbx
+description: >-
+  Set up Docker Sandboxes (sbx) on the current repo, for running any coding
+  agent (Claude Code, Codex, ...) with permission prompts off in a microVM: a
+  repo-local mixin kit with the repo's toolchain, a deny-by-default network
+  allowlist, git over HTTPS with a repo-scoped token held by the sbx proxy,
+  dependency install and services on every start, published dev-server
+  ports, a smoke test and CI.
+disable-model-invocation: true
+argument-hint: "[project-slug]"
+---
+
+# Set up Docker Sandboxes
+
+Add a [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) setup to the
+repo you're in, built from the template in `template/` beside this file, and
+tailor it so the repo's own build, test and lint commands work inside a
+sandbox. The template is generic. Your job is to keep its security posture as
+it is and add what this repo needs. To run this skill from inside a
+throwaway sandbox on a repo that has no setup yet, see "Setting up a new repo
+from inside a sandbox" in the gps-skills README.
+
+sbx changes fast. Before writing any kit field, CLI flag or policy syntax that
+isn't already in the template, read it in the current docs, not from memory.
+Every docs page has a Markdown form: drop the trailing slash and add `.md`
+(for example <https://docs.docker.com/ai/sandboxes/customize/author.md>),
+which you can fetch with your web tool or `curl`. The kit format is specified in
+<https://github.com/docker/sandbox-kit-spec/blob/main/docs/spec/SPEC-v3.md>
+and its `capabilities/` pages. If the docs contradict the template, stop and
+tell the user before building.
+
+## What the template gives you
+
+Everything lives under `.sandbox/`, never `.sbx/`: sbx puts `.sbx` in the
+agent's global gitignore inside the sandbox, so new files under a `.sbx/`
+folder can't be committed there.
+
+- `.sandbox/<slug>/`: a v3 **mixin kit** (`<slug>.yaml` descriptor,
+  `<slug>.dockerfile` overlay, `files/` scripts). It layers onto whichever
+  agent workload the user picks at create time (`claude`, `codex`, ...), so
+  nothing is tied to one agent. It declares:
+  - `network-policy@1` runtime allow rules for this repo's hosts only
+    (GitHub on 443 to start with). Agent and model-provider hosts come from
+    the agent's own kit.
+  - `lifecycle@1`: an install hook (root, once) that sends GitHub git traffic
+    over HTTPS with a fallback credential helper returning the placeholder,
+    and a startup hook (every start) running `setup.sh`.
+  - `git-identity@1` (optional): sbx gives the agent the host's git
+    `user.name` and `user.email`, so commits are the user's and no identity is
+    written into the repo. Without one on the host, commits come out as
+    `agent <agent@…docker.internal>`; the README gives the `sbx exec … git
+    config --global` fallback, and the smoke test fails inside a sandbox
+    with no identity. Verified working from the mixin on 2026-11-29.
+  - `agent-context@1` notes telling the agent how the sandbox works.
+- `.sandbox/<slug>-github/`: a declaration-only mixin with `credential@1` for the
+  `github` service (optional), so the host proxy puts the token from `sbx
+  secret set github` on requests to `github.com` and `api.github.com` and the
+  sandbox sees only a placeholder in `GH_TOKEN`. It's separate because some
+  agents' own kits (copilot, opencode, docker-agent as of 2026-11-26) declare
+  a `github` credential, and two kits declaring the same service and phase
+  can't be combined. The README adds it only for agents that don't, and says
+  how to check an agent's descriptor with `sbx kit inspect`.
+- `.sandbox/<slug>/files/setup.sh`: idempotent dependency install keyed on a
+  lockfile hash, and `docker compose up --wait` for `.sandbox/compose.yaml`.
+- `.sandbox/compose.yaml`: backing services on the sandbox's private Docker
+  Engine.
+- `.sandbox/smoke-test.sh`: checks the overlay, git over HTTPS, the git
+  identity, `setup.sh` and its idempotence, the project, and (inside a
+  sandbox) no SSH agent, a blocked non-allowlisted host (the proxy answers
+  403) and running services.
+- `.sandbox/start.sh`: the host-side wrapper the README leads with.
+  `.sandbox/start.sh [--reset] [agent] [-- agent args]` creates the sandbox
+  the first time (`--clone`, both kits or only the main one for agents that
+  bring their own GitHub credential, `--publish` for each port), stores the
+  token with `sbx secret set github --sandbox <name> --command "sed -n
+  's/^GH_TOKEN=//p' <file>"` reading `~/.config/<owner>/<repo>/gh.env` (the
+  token itself never reaches argv), attaches with `sbx run`, warns when the
+  kits changed since create, and with `--reset` saves the agent's unpushed
+  branches (detached HEADs included) as local `sbx/<name>/<branch>` branches
+  before `sbx rm`, and lists uncommitted changes and stashes it can't save. It never
+  changes host-wide sbx settings, and is written for macOS's bash 3.2 as well
+  as Linux. Run end to end on Linux with sbx v0.54.1 on 2026-11-29 (create,
+  token via `--command`, attach, herdr); not yet run on bash 3.2 or with
+  `--reset` against real sbx.
+- `.sandbox/README.md`: first run, day-to-day use, ports, policy, removal and
+  security notes.
+- `.github/workflows/sbx-ci.yml`: builds the kit with Buildx (validating the
+  descriptor), runs the smoke test on Docker's shell workload with the
+  overlay copied on, and scans the full history with a pinned, checksummed
+  gitleaks. Actions are pinned to commit SHAs.
+
+Leave these properties alone unless the user asks you to change them:
+
+- Clone mode (`--clone`) is the default; the README never suggests a direct
+  mount.
+- Egress is deny-by-default (the README has the user set `sbx policy init
+  deny-all` host-wide), and the kit opens only what the repo needs, with
+  ports stated so `github.com` isn't reachable on 22.
+- SSH agent forwarding is off host-wide, and the kit never requests
+  `ssh-agent@1`. git reaches GitHub over HTTPS only, SSH remotes rewritten.
+- The GitHub token is stored with `sbx secret set github --sandbox <slug>`,
+  so the real value stays on the host and other sandboxes don't get it. It's
+  a fine-grained token for this repo only, with no Administration, and
+  `main` has a ruleset with no bypass.
+- Services run on the sandbox's own Docker Engine, never privileged, never
+  with a host Docker socket.
+- Every download is pinned and SHA-256 checked.
+- Startup hooks are safe to run repeatedly and concurrently.
+
+## Steps
+
+### 1. Check where you are
+
+- Work from the repo root (`git rev-parse --show-toplevel`).
+- The project slug is `$ARGUMENTS` if given (in Codex, a slug the user typed
+  after the skill name). Otherwise derive it from the repo name: lowercase,
+  anything other than `a-z0-9-` replaced by `-`, leading and trailing `-`
+  dropped. It names the sandbox and the kit, so it must be 2-63 characters.
+- If `.sandbox/` or `.github/workflows/sbx-ci.yml` already exist, stop and show
+  the user what's there. Ask whether to replace, merge into, or leave each
+  one. Don't overwrite on your own. An existing `.devcontainer/` isn't in the
+  way; read it in the survey, and leave it unless the user says otherwise.
+
+### 2. Survey the repo
+
+Find out what a developer needs to build, test, lint and run this repo. Read,
+don't guess:
+
+- Version files: `.tool-versions`, `mise.toml`, `.nvmrc`, `.node-version`,
+  `.python-version`, `.ruby-version`, `go.mod`, `rust-toolchain(.toml)`,
+  `.java-version`, `global.json`, `package.json` `engines` / `packageManager`.
+- Manifests and lockfiles: `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
+  `bun.lockb`, `pyproject.toml`, `uv.lock`, `poetry.lock`, `requirements*.txt`,
+  `Gemfile.lock`, `Cargo.lock`, `composer.lock`, `pom.xml`, `build.gradle*`,
+  `mix.lock`, `*.csproj`.
+- Existing CI workflows: their `setup-*` actions give versions, and their steps
+  show the system packages and the real build/test commands.
+- Existing `Dockerfile` / `docker-compose*.yml` / `.devcontainer/`: backing
+  services (Postgres, Redis, MySQL, etc.) and their versions.
+- `Makefile`, `justfile`, `Taskfile.yml`, `package.json` scripts, `bin/setup`,
+  `README` / `CONTRIBUTING` setup sections: system libraries (`libpq-dev`,
+  `build-essential`, `libvips` …) and CLIs (`terraform`, `kubectl`, `aws` …).
+- The git remote: if it isn't GitHub, the git-over-HTTPS setup, the
+  allowlist, the token section and the workflow need adapting (step 4).
+- Ports the dev servers listen on: port flags in `package.json` scripts or a
+  `Procfile`, `PORT=` in `.env.example` / `.env.sample`, server config, and
+  otherwise the framework's default (Rails 3000, Next 3000, Vite 5173, Django
+  8000, Phoenix 4000, Flask 5000 …). Only servers a developer opens from the
+  host; not backing services. Also note how each server chooses its bind
+  address (a `--host` flag, a `HOST` env var, a config key).
+- Hosts the repo reaches while building, testing and running: package
+  registries (`registry.npmjs.org`, `pypi.org` + `files.pythonhosted.org`,
+  `rubygems.org`, `proxy.golang.org` + `sum.golang.org` +
+  `storage.googleapis.com`, `crates.io` + `static.crates.io` + `index.crates.io` …),
+  private registries, Docker Hub for services (`registry-1.docker.io`,
+  `auth.docker.io`, `production.cloudflare.docker.com`), and any API the
+  tests call.
+
+Then tell the user what you found in a short list: runtimes with versions,
+package managers, system packages, services, extra CLIs, the hosts you'll
+allowlist and why, the ports you'll publish and where each came from, and the
+commands you'll use to prove it works. Ask about anything ambiguous (two Node
+versions, a service only some developers run, a host you're unsure of)
+before building.
+
+### 3. Render the template
+
+```bash
+<this skill's dir>/scripts/render.sh "$(git rev-parse --show-toplevel)" <slug>
+```
+
+It copies the template, fills in the slug (in paths too: the kit lands in
+`.sandbox/<slug>/`) and the repo's `owner/name` from its `origin` remote (the
+slug if there's no remote). That value goes into the README's token and
+ruleset section and the agent notes. When there's no remote, or the remote
+isn't a plain GitHub `owner/name` (a GitLab subgroup renders as `sub/proj`),
+fix those by hand in step 4. If it exits 3 it has listed the files that
+already exist and written nothing; go back to step 1's question for those.
+Use the files the user chose to merge into as references, and render the rest
+by hand from `template/`.
+
+The rendered files carry markers to replace (and remove once used):
+
+| Marker | File | What goes there |
+|---|---|---|
+| `# __PROJECT_TOOLCHAIN__` | `.sandbox/<slug>/<slug>.dockerfile` | Runtimes, CLIs and libraries the workload lacks |
+| `# __PROJECT_NETWORK__` | `.sandbox/<slug>/<slug>.yaml` | `runtime.allow` hosts from the survey, one comment each |
+| `# __PROJECT_PORTS__` | `.sandbox/<slug>/<slug>.yaml` (top level) | An `args:` block exporting the dev server's bind address, or nothing |
+| `# __PROJECT_PORTS__` | `.sandbox/start.sh` (above `publish_ports=()`) | The ports, e.g. `publish_ports=(3000 5173)`; with none, a "no dev servers" comment |
+| `__PROJECT_PORTS__` | `.sandbox/<slug>/<slug>.yaml` (agent notes), `.sandbox/README.md` (`sbx create` line) | How the agent starts dev servers; `--publish <port>` flags |
+| `# __PROJECT_SETUP__` | `.sandbox/<slug>/files/setup.sh` | `deps_lockfiles`, `deps_ready`, `deps_install`, local `.env` |
+| `# __PROJECT_SERVICES__` | `.sandbox/compose.yaml` | Backing services |
+| `# __PROJECT_SMOKE_TESTS__` | `.sandbox/smoke-test.sh` | Checks that the project builds/tests inside |
+| `__PROJECT_PORTS_DOCS__`, `__PROJECT_NETWORK_DOCS__`, `__PROJECT_TOOLCHAIN_DOCS__` | `.sandbox/README.md` | What was added for this repo |
+
+No marker may survive: `grep -rn '__PROJECT' .sandbox .github/workflows/sbx-ci.yml`
+must come back empty.
+
+### 4. Tailor it
+
+**Toolchain (`# __PROJECT_TOOLCHAIN__`).** The overlay lands on the agent's
+workload. Docker's published workloads (`sbx/shell`, `sbx/claude`,
+`sbx/codex`) are Debian-based, and their package lists show bash, git, gh,
+curl, jq, Python (pip, uv), make and Docker, not Node or Go. Install every
+runtime the repo uses that isn't in that list, and anything the repo needs a
+specific version of, since the workload's versions aren't yours to rely on.
+Follow the dockerfile's own rules:
+
+- Fetch the official release, pinned with `ARG <TOOL>_VERSION` and a
+  `<TOOL>_SHA256_AMD64`/`_ARM64` pair, selected on `TARGETARCH` and verified
+  with `sha256sum -c`. Take checksums from the project's published checksum
+  file (`SHASUMS256.txt`, `checksums.txt`, a GitHub release asset digest) or
+  by downloading and hashing both architectures. **Never write a checksum you
+  didn't get from a real download or a published file.** If you can't reach
+  the network, leave a clearly failing placeholder and tell the user.
+- Install under `/out/opt/<tool>-<version>` or `/out/usr/local`, with
+  symlinks in `/out/usr/local/bin`. A mixin can't set the workload's `PATH`
+  or environment except through `args` with `env:`.
+- Prefer static binaries; a dynamic one links against the workload's
+  libraries, so the CI smoke test must run it.
+- Don't add `provides` for tools the workload may also provide (`node`,
+  `python`): two kits providing one name refuse to compose.
+- System packages from apt need root at create: add an install hook
+  (`user: "0"`, `-o DPkg::Lock::Timeout=120`) and put the mirror hosts in
+  `install.allow`, not `runtime.allow`. Prefer the overlay when you can.
+- Put a one-line "why" comment on each addition.
+
+**Network (`# __PROJECT_NETWORK__`).** Add the survey's hosts as
+`host:443` entries (or the port the service uses), one comment each. Nothing
+broader than the repo needs: no `*`, no agent or model-provider hosts. If
+`.sandbox/compose.yaml` has services, add the Docker Hub hosts (or the services'
+registry). Replace `__PROJECT_NETWORK_DOCS__` with the same list as bullets.
+
+**Ports.** For each dev-server port from the survey, put `--publish <port>`
+in the README's `sbx create` line (replace `__PROJECT_PORTS__`; with no
+ports, remove the marker), and the same ports in `start.sh`'s
+`publish_ports=(...)` (replace the `# __PROJECT_PORTS__` line above it). No host port and no address: sbx then binds
+`127.0.0.1` on an OS-assigned port. Make each server listen on `0.0.0.0` (or
+`[::]`) inside the sandbox:
+
+- If it reads an env var for its bind address, export it from the kit with
+  an arg in place of `# __PROJECT_PORTS__`:
+
+  ```yaml
+  args:
+    devServerHost:
+      default: "0.0.0.0"
+      description: Address dev servers bind inside the sandbox
+      env: HOST
+  ```
+
+- Otherwise, write the flag (`--host 0.0.0.0`, `-b 0.0.0.0`) into the agent
+  note that replaces `__PROJECT_PORTS__` in the descriptor, and say it in the
+  README. Don't change the repo's own scripts unless the user agrees.
+
+Replace the agent note with one line naming the dev command, its port and
+how it binds. Replace `__PROJECT_PORTS_DOCS__` with a table of each port,
+what serves it and where the port came from. With no dev servers, remove the
+agent note and say "This repo has no dev servers" in the README.
+
+**Dependencies (`# __PROJECT_SETUP__`).** Set `deps_lockfiles` to the
+lockfiles, `deps_ready` to a cheap presence check of the install output, and
+`deps_install` to the lockfile-respecting command (`npm ci`, `pnpm install
+--frozen-lockfile`, `bundle install`, `uv sync --frozen`, `go mod download`
+…). It runs as the agent user on every start, alongside the agent, so: no
+root (that's the toolchain's job), no prompts, nothing that breaks if run
+twice or at the same time as the agent's own install (the script holds a
+lock and skips when the lockfile hash matches the last good install). The
+clone holds tracked files only, so if the repo needs a `.env` to build or
+test, create it here from a tracked example with obviously-local values, and
+only when it doesn't exist.
+
+**Services (`# __PROJECT_SERVICES__`).** Add backing services as compose
+services: image pinned to the version the repo uses, with an `@sha256:`
+digest you fetched from the registry, a `healthcheck`, a named volume, ports
+published on `127.0.0.1` only, obviously-local credentials
+(`postgres`/`postgres`). Never `privileged`, never a Docker socket mount.
+Put the env vars the app reads (`DATABASE_URL`) where the app gets them: the
+`.env` that setup creates, or the README. With no services, delete
+`.sandbox/compose.yaml`.
+
+**Smoke test (`# __PROJECT_SMOKE_TESTS__`).** Add a few checks that prove the
+environment fits the repo: exact versions of pinned tools, dependencies
+installed, the build or a fast test target passes, each service answers
+(inside `in_sandbox` only; CI has no Docker Engine in the container). Keep it
+under a minute or two; pick a quick target over the full suite.
+
+**`start.sh`.** Leave it as rendered apart from the ports. The token path
+comes from `__PROJECT_REPO__` (`~/.config/<owner>/<repo>/gh.env`); if the
+remote wasn't a plain GitHub `owner/name`, fix `repo_id=` by hand. If the
+user runs an agent whose own kit declares a `github` credential and it
+isn't in `own_github_agents` (check with `sbx kit inspect`), add it there.
+
+**README (`__PROJECT_TOOLCHAIN_DOCS__`).** List what the overlay adds, each
+pin's version, and that a bump means changing the version and both
+checksums together.
+
+**Not on GitHub.** The install hook, credential helper, the `<slug>-github`
+kit, allowlist, token section and workflow are GitHub-specific. sbx's
+built-in `github` secret covers GitHub only; for another host, read the credentials docs for
+`credential@1` or `sbx secret set-custom`, point the git setup at the host's
+HTTPS URL, and ask the user how the sandbox should push. Convert or drop the
+workflow to match the repo's CI, and ask the user which.
+
+Keep the actions pinned to commit SHAs. To bump one, resolve the tag with
+`git ls-remote --tags https://github.com/<owner>/<action>` and write the SHA
+with the tag as a comment.
+
+### 5. Write the README
+
+The template's `.sandbox/README.md` already covers the first run in order
+(install sbx on macOS and Ubuntu, `sbx login`, `sbx policy init deny-all`,
+SSH forwarding off, moving secrets out of the checkout, the token and
+ruleset, then `sbx create --clone --kit --publish` (with the `-github` kit
+for agents that need it), `sbx secret set github
+--sandbox`, `sbx run --name`), day-to-day use (fetching `sandbox-<slug>`
+branches), ports (`sbx port ls/publish/unpublish`, the bind address and
+localhost catch), widening the policy, `sbx rm` versus `sbx reset`, the
+security notes and what CI does and doesn't check. Fill the markers, keep the
+rest, and adjust anything the survey makes wrong for this repo. Keep the
+"What the setup-sbx template has been tested with" section as it is: it
+records the template's own live test, not this repo's.
+
+If the repo has a branch ruleset or protection that requires status checks
+from its old CI (for example a dev container workflow's `image` or `smoke`
+jobs), tell the user to change the required checks to this workflow's job,
+`kit`, once it has run; otherwise PRs can't merge after the old workflow is
+removed. Don't change the ruleset yourself.
+
+### 6. Verify
+
+Run what the environment allows, in this order, and report each result:
+
+1. `bash -n` on every script (`.sandbox/start.sh`, `.sandbox/smoke-test.sh`,
+   `.sandbox/<slug>/files/*`),
+   `shellcheck` if installed, and a YAML parse of both descriptors, the compose
+   file and workflow (`actionlint` on the workflow if installed). The marker
+   grep from step 3.
+2. `sbx kit validate` on `./.sandbox/<slug>` and `./.sandbox/<slug>-github` if sbx is
+   installed and signed in. The
+   docs say `--offline` needs neither the daemon nor a sign-in, but sbx
+   v0.54.1 without them refused a v3 source kit ("this load path has no kit
+   builder configured"), so don't count an offline failure of that kind
+   against the kit; say what you saw.
+3. `docker buildx build -f .sandbox/<slug>/<slug>.yaml .sandbox/<slug>`, and the same
+   for `<slug>-github` (validates the descriptors), then the workflow's overlay build and smoke test, if Docker is
+   available.
+4. If sbx and KVM (or macOS virtualization) are available: create the
+   sandbox as the README says, run the smoke test with `sbx exec`, and reach
+   each published dev-server port from the host with
+   `curl http://127.0.0.1:<host port>/` using `sbx port ls`. Don't store a
+   token or push anything without the user's go-ahead.
+
+If a step can't run, say plainly which and why, and that CI is the first
+real build. Don't claim it works when it hasn't been built.
+
+### 7. Hand over
+
+Summarise for the user: what was added for this repo, any choices you made
+for them (hosts, ports, pins, the bind-address approach), what you verified
+and what you couldn't, and the first-run steps from the README: install sbx,
+the host-wide settings, the token in `~/.config/<owner>/<repo>/gh.env` with
+`chmod 600`, then `.sandbox/start.sh`. Point out that `start.sh` runs on
+their machine from the working tree, so even checking out an agent branch
+makes the next run use the agent's version: review `git diff
+origin/HEAD sandbox-<slug>/<branch> -- .sandbox` (the two-dot form, so the whole
+difference from the default branch; `git remote set-head origin --auto` if
+`origin/HEAD` isn't set) before checking out or merging, and the same for the
+`sbx/<name>/<branch>` branches `--reset` leaves. Point out
+that the host-wide settings in step 2 of the README affect every sandbox on
+their machine, that clone mode still lets the agent read untracked files
+such as `.env`, and that `git push` through the proxy was verified on
+2026-11-29 (sbx v0.54.1, `claude` workload with both kits) but is worth one
+try on a throwaway branch with their own token. Their own pushes go from
+their normal checkout after `git fetch sandbox-<slug>`; a fresh clone made
+just for the sandbox has no GitHub login. Don't commit unless they ask.
