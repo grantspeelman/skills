@@ -7,6 +7,8 @@
 # source kit and this load path has no kit builder configured"). So it doesn't
 # exercise the microVM, the network policy or the credential proxy;
 # .sandbox/README.md says how to check those on your own machine. It checks:
+#   • the scripts (start.sh, the smoke test, the kit's), with bash -n and
+#     ShellCheck;
 #   • both descriptors (the main kit and the GitHub credential kit), by
 #     building them with Docker Buildx and the docker/sandbox-kit:3 frontend,
 #     which validates them;
@@ -41,9 +43,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check scripts parse
+      - name: Check scripts
         run: |
-          for f in .sandbox/smoke-test.sh "$KIT"/files/*; do bash -n "$f"; done
+          for f in .sandbox/start.sh .sandbox/smoke-test.sh "$KIT"/files/*; do bash -n "$f"; done
+          # ShellCheck comes with GitHub's Ubuntu runners.
+          shellcheck --severity=warning .sandbox/start.sh .sandbox/smoke-test.sh "$KIT"/files/*
 
       - name: Validate compose file
         if: hashFiles('.sandbox/compose.yaml') != ''

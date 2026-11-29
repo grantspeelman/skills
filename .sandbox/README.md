@@ -12,7 +12,8 @@ What's here:
 | Path | What it is |
 |---|---|
 | `.sandbox/gps-skills/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, dependency install and agent notes onto whichever agent you pick. |
-| `.sandbox/gps-skills-github/` | A second mixin with the GitHub credential, for agents that don't bring their own (see [step 5](#5-create-the-sandbox-give-it-the-token-start-the-agent)). |
+| `.sandbox/start.sh` | Creates the sandbox the first time (kits, ports, token), attaches after that, and notices when the kits changed. Runs on your machine. |
+| `.sandbox/gps-skills-github/` | A second mixin with the GitHub credential, for agents that don't bring their own (see [step 5](#5-start-the-sandbox)). |
 | `.sandbox/gps-skills/files/setup.sh` | Runs on every sandbox start: installs dependencies when the lockfiles change and starts services. |
 | `.sandbox/compose.yaml` | Backing services, run on the sandbox's own Docker Engine (if this repo has any). |
 | `.sandbox/smoke-test.sh` | Checks the environment works. |
@@ -95,10 +96,24 @@ with **Repository access: only `grantspeelman/skills`** and:
 |---|---|---|
 | Contents | Read and write | `git fetch` and `git push` |
 | Pull requests | Read and write | `gh pr create` and friends |
+| Metadata | Read | Always included |
 | Administration | **None** | With it, a prompt injection could delete the ruleset below |
 | Workflows | None | Pushes that change `.github/workflows/` are rejected; push those from the host, so CI can't be rewritten from inside |
 
-Add Issues or others as you need them, and give it an expiry.
+Add Issues or others as you need them, and give it an expiry. Put it in a
+file outside the repo, where `start.sh` looks for it:
+
+```console
+mkdir -p ~/.config/grantspeelman/skills
+printf 'GH_TOKEN=%s\n' '<token>' > ~/.config/grantspeelman/skills/gh.env   # or write the line with your editor
+chmod 600 ~/.config/grantspeelman/skills/gh.env
+```
+
+`start.sh` only checks that the file has a `GH_TOKEN=` line; it never prints
+or passes the token. It stores a command with sbx,
+`sed -n 's/^GH_TOKEN=//p' <file>`, which sbx runs on your machine when it
+needs the token (and again every 55 minutes), so the token never appears in
+a command line, a log or the sandbox. Set `SBX_GH_ENV` to use another file.
 
 To check what a token can do, look at the token itself, not
 `gh api repos/grantspeelman/skills --jq .permissions` (that shows **your** role on the repo,
@@ -121,12 +136,86 @@ container workflow's `image` or `smoke` jobs), change the required checks to
 this setup's job, `kit` from `.github/workflows/sbx-ci.yml`, or no PR can
 merge once the old workflow is gone.
 
-### 5. Create the sandbox, give it the token, start the agent
+### 5. Start the sandbox
 
-From the repo root, with your agent of choice in place of `claude`
-(`sbx run --help` lists them). The second `--kit` adds the GitHub credential;
-**leave it out for agents whose own kit already declares one**: the kit spec
-says sbx must refuse two kits declaring the `github` credential (not yet
+From anywhere in the repo:
+
+```console
+.sandbox/start.sh                 # claude, in a sandbox named gps-skills
+.sandbox/start.sh codex           # another agent gets its own sandbox, gps-skills-codex
+.sandbox/start.sh -- --model sonnet   # arguments after -- go to the agent
+```
+
+The first run creates the sandbox and stores the token for it; later runs
+attach. The agent works on a private clone of this repo, at the commit you
+have checked out, so commit anything you want it to see first. The first
+create takes a while (agent image pull, kit build); later starts take
+seconds. Built-in agents start with their own permission-skipping defaults.
+
+On the first create, sbx asks you to approve the kits' requests: the
+`github` credential (for `api.github.com` and `github.com`) and sharing your
+git identity (see below; not yet confirmed whether it asks). Approve them, or
+git push, `gh` and commit attribution won't work.
+
+`setup.sh` runs alongside the agent, so dependencies may still be installing
+for the first minute. Its log:
+`sbx exec gps-skills cat /var/log/sbx-kit-startup.log`. Check the environment:
+
+```console
+sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
+```
+
+- **Commit identity:** the kit asks sbx (`git-identity@1`) to give the agent
+  your host's `git config user.name` and `user.email`, so commits are yours.
+  Nothing is stored in the repo. Sharing your identity widens what the kit
+  is granted, so sbx may ask you to approve it at create time; approve it
+  (not yet confirmed whether it asks). If your host has no git identity, or sbx
+  doesn't apply it, commits come out as `agent <agent@…docker.internal>`;
+  set one inside instead (it lasts until `sbx rm`):
+
+  ```console
+  sbx exec gps-skills git config --global user.name "Your Name"
+  sbx exec gps-skills git config --global user.email "you@example.com"
+  ```
+- **Kit changes:** `start.sh` records a hash of `.sandbox/gps-skills/` and
+  `.sandbox/gps-skills-github/` when it creates the sandbox, in
+  `~/.local/state/sbx-start/grantspeelman/skills/` (not in the repo or the sandbox). If the kits
+  have changed since, it says so and offers to recreate the sandbox (default
+  no; without a terminal it only warns). A sandbox keeps the kits it was
+  created with.
+- **`--reset`** recreates the sandbox. First it fetches the agent's branches
+  and saves every branch with commits that aren't on `origin` as a local
+  branch `sbx/<sandbox>/<branch>`, because `sbx rm` deletes the
+  `sandbox-<name>` remote and its remote-tracking branches with it. It lists
+  uncommitted changes in the sandbox (those can't be saved) and asks before
+  going on, then `sbx rm` asks too.
+- **herdr:** under [herdr](https://herdr.dev/docs/agents/) (`HERDR_SOCKET_PATH`
+  set), `start.sh` runs sbx with `HERDR_AGENT=<agent>` so herdr can tell
+  which agent is running. Not yet tried.
+- **`start.sh` runs on your machine**, from the repo. In clone mode the agent
+  can only change it through a branch you fetch and merge, so review changes
+  under `.sandbox/` (scripts and kits alike) before merging them.
+- It never changes host-wide sbx settings or policy (step 2 is yours).
+
+#### Without the wrapper
+
+What `start.sh` does, with the agent's name in place of `claude` and the
+second `--kit` only for agents that don't bring their own GitHub credential:
+
+```console
+sbx create --name gps-skills --clone --kit ./.sandbox/gps-skills --kit ./.sandbox/gps-skills-github claude .
+sbx secret set github --sandbox gps-skills --command "sed -n 's/^GH_TOKEN=//p' $HOME/.config/grantspeelman/skills/gh.env"
+sbx run --name gps-skills
+```
+
+`sbx secret set github --sandbox gps-skills` without `--command` prompts for the
+token instead. Either way the secret is scoped to this sandbox, takes effect
+without a restart, and is deleted with the sandbox. `--clone`, `--kit` and
+`--publish` only take effect at create time.
+
+The second `--kit` adds the GitHub credential. **Leave it out for agents
+whose own kit already declares one** (`start.sh` does this for you): the kit
+spec says sbx must refuse two kits declaring the `github` credential (not yet
 tried):
 
 | Agent | `--kit ./.sandbox/gps-skills-github` |
@@ -142,62 +231,21 @@ check an agent yourself, look for a `credential@1` entry with
 sbx kit inspect docker.io/sbx/<agent>:latest --format yaml
 ```
 
-```console
-sbx create --name gps-skills --clone --kit ./.sandbox/gps-skills --kit ./.sandbox/gps-skills-github claude .
-sbx secret set github --sandbox gps-skills
-sbx run --name gps-skills
-```
-
-- `create` builds the kit and makes the sandbox with the agent working on a
-  private clone of this repo, at the commit you have checked out. Commit
-  anything you want it to see first. `--clone`, `--kit` and `--publish` only
-  take effect at create time. With `./.sandbox/gps-skills-github`, sbx asks you once to
-  approve its `github` credential request (for `api.github.com` and
-  `github.com`); approve it, or git push and `gh` won't authenticate.
-- `secret set` prompts for the token. `--sandbox` scopes it to this sandbox,
-  so other sandboxes don't get it. It takes effect without a restart. It's
-  deleted with the sandbox, so set it again after recreating.
-- **Commit identity:** the kit asks sbx (`git-identity@1`) to give the agent
-  your host's `git config user.name` and `user.email`, so commits are yours.
-  Nothing is stored in the repo. Sharing your identity widens what the kit
-  is granted, so sbx may ask you to approve it at create time; approve it
-  (not yet confirmed whether it asks). If your host has no git identity, or sbx
-  doesn't apply it, commits come out as `agent <agent@…docker.internal>`;
-  set one inside instead (it lasts until `sbx rm`):
-
-  ```console
-  sbx exec gps-skills git config --global user.name "Your Name"
-  sbx exec gps-skills git config --global user.email "you@example.com"
-  ```
-- `run` attaches to the agent. Built-in agents start with their own
-  permission-skipping defaults; flags after `--` are added to them, e.g.
-  `sbx run --name gps-skills -- --model sonnet`.
-
-The first create takes a while (agent image pull, kit build); later starts
-take seconds. `setup.sh` runs alongside the agent, so dependencies may still be
-installing for the first minute. Its log:
-`sbx exec gps-skills cat /var/log/sbx-kit-startup.log`.
-
-Check the environment:
-
-```console
-sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
-```
-
 ## Day to day
 
 | Task | Command |
 |---|---|
-| Re-attach | `sbx run --name gps-skills` |
+| Start or re-attach | `.sandbox/start.sh` (or `sbx run --name gps-skills`) |
+| Recreate, keeping unpushed branches | `.sandbox/start.sh --reset` |
 | A shell inside | `sbx exec -it gps-skills bash` |
-| Stop / start | `sbx stop gps-skills` / `sbx run --name gps-skills` |
+| Stop / start | `sbx stop gps-skills` / `.sandbox/start.sh` |
 | See the agent's branches | `git fetch sandbox-gps-skills`, then `git log sandbox-gps-skills/<branch>` |
 | Bring one over | `git checkout -b <branch> sandbox-gps-skills/<branch>` |
 | What it reached, what was blocked | `sbx policy log` |
 
 Ask the agent to create a branch before it edits. A local sandbox stops on
 its own shortly after its last session ends, and fetching (and published
-ports) work only while it runs: start it with `sbx run --name <name>` (or any
+ports) work only while it runs: start it with `.sandbox/start.sh` (or any
 `sbx exec`) first. The agent can also push its branch to `origin` and open a
 PR itself, using the token.
 
@@ -277,10 +325,11 @@ reached.
 | `sbx rm gps-skills` | The VM and everything in it: the clone with **any unpushed or unfetched work**, installed dependencies, service containers and their data, the `sandbox-gps-skills` remote on the host, policy rules and secrets scoped to it. Your checkout is untouched. |
 | `sbx reset` | **Everything sbx has**: every sandbox, the image cache, all local policy rules (the deny-all preset included), all stored secrets (unless `--preserve-secrets`), and your sign-in. |
 
-Before `sbx rm`, `git fetch sandbox-gps-skills` to keep the agent's work.
-To recreate with a changed kit, `sbx rm`, then the three commands in
-[step 5](#5-create-the-sandbox-give-it-the-token-start-the-agent). A sandbox
-keeps the kit it was created with.
+To recreate with a changed kit, run `.sandbox/start.sh --reset`: it saves the
+agent's unpushed branches as local `sbx/<sandbox>/<branch>` branches before
+`sbx rm` (see [step 5](#5-start-the-sandbox)). By hand, `git fetch
+sandbox-gps-skills` and branch off anything you want to keep before `sbx rm`: the
+remote's branches go with it. A sandbox keeps the kit it was created with.
 
 ## Security notes
 
@@ -291,8 +340,9 @@ keeps the kit it was created with.
   (`.claude/`, `.codex/`), before running them on the host.
 - **The agent has sudo inside the VM.** The VM boundary is the control, not
   users inside it. Anything it installs stays in the sandbox.
-- **Kit install hooks run as root** inside the VM. Review changes to
-  `.sandbox/` like any code that runs with privilege.
+- **Kit install hooks run as root** inside the VM, and `.sandbox/start.sh`
+  runs on your machine. Review changes to `.sandbox/` like any code that runs
+  with privilege, before you merge them.
 - **stdio MCP servers run on the host**, outside the VM, if you register any
   with `sbx mcp add`. Only add servers you'd trust on the host.
 - **Network rules match hostnames**, not IPs (above). If your organization

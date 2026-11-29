@@ -67,6 +67,17 @@ folder can't be committed there.
   identity, `setup.sh` and its idempotence, the project, and (inside a
   sandbox) no SSH agent, a blocked non-allowlisted host (the proxy answers
   403) and running services.
+- `.sandbox/start.sh`: the host-side wrapper the README leads with.
+  `.sandbox/start.sh [--reset] [agent] [-- agent args]` creates the sandbox
+  the first time (`--clone`, both kits or only the main one for agents that
+  bring their own GitHub credential, `--publish` for each port), stores the
+  token with `sbx secret set github --sandbox <name> --command "sed -n
+  's/^GH_TOKEN=//p' <file>"` reading `~/.config/<owner>/<repo>/gh.env` (the
+  token itself never reaches argv), attaches with `sbx run`, warns when the
+  kits changed since create, and with `--reset` saves the agent's unpushed
+  branches as local `sbx/<name>/<branch>` branches before `sbx rm`. It never
+  changes host-wide sbx settings, and is written for macOS's bash 3.2 as well
+  as Linux (not yet run on 3.2).
 - `.sandbox/README.md`: first run, day-to-day use, ports, policy, removal and
   security notes.
 - `.github/workflows/sbx-ci.yml`: builds the kit with Buildx (validating the
@@ -171,6 +182,7 @@ The rendered files carry markers to replace (and remove once used):
 | `# __PROJECT_TOOLCHAIN__` | `.sandbox/<slug>/<slug>.dockerfile` | Runtimes, CLIs and libraries the workload lacks |
 | `# __PROJECT_NETWORK__` | `.sandbox/<slug>/<slug>.yaml` | `runtime.allow` hosts from the survey, one comment each |
 | `# __PROJECT_PORTS__` | `.sandbox/<slug>/<slug>.yaml` (top level) | An `args:` block exporting the dev server's bind address, or nothing |
+| `# __PROJECT_PORTS__` | `.sandbox/start.sh` (above `publish_ports=()`) | The ports, e.g. `publish_ports=(3000 5173)`; with none, a "no dev servers" comment |
 | `__PROJECT_PORTS__` | `.sandbox/<slug>/<slug>.yaml` (agent notes), `.sandbox/README.md` (`sbx create` line) | How the agent starts dev servers; `--publish <port>` flags |
 | `# __PROJECT_SETUP__` | `.sandbox/<slug>/files/setup.sh` | `deps_lockfiles`, `deps_ready`, `deps_install`, local `.env` |
 | `# __PROJECT_SERVICES__` | `.sandbox/compose.yaml` | Backing services |
@@ -217,7 +229,8 @@ registry). Replace `__PROJECT_NETWORK_DOCS__` with the same list as bullets.
 
 **Ports.** For each dev-server port from the survey, put `--publish <port>`
 in the README's `sbx create` line (replace `__PROJECT_PORTS__`; with no
-ports, remove the marker). No host port and no address: sbx then binds
+ports, remove the marker), and the same ports in `start.sh`'s
+`publish_ports=(...)` (replace the `# __PROJECT_PORTS__` line above it). No host port and no address: sbx then binds
 `127.0.0.1` on an OS-assigned port. Make each server listen on `0.0.0.0` (or
 `[::]`) inside the sandbox:
 
@@ -268,6 +281,12 @@ installed, the build or a fast test target passes, each service answers
 (inside `in_sandbox` only; CI has no Docker Engine in the container). Keep it
 under a minute or two; pick a quick target over the full suite.
 
+**`start.sh`.** Leave it as rendered apart from the ports. The token path
+comes from `__PROJECT_REPO__` (`~/.config/<owner>/<repo>/gh.env`); if the
+remote wasn't a plain GitHub `owner/name`, fix `repo_id=` by hand. If the
+user runs an agent whose own kit declares a `github` credential and it
+isn't in `own_github_agents` (check with `sbx kit inspect`), add it there.
+
 **README (`__PROJECT_TOOLCHAIN_DOCS__`).** List what the overlay adds, each
 pin's version, and that a bump means changing the version and both
 checksums together.
@@ -308,7 +327,8 @@ removed. Don't change the ruleset yourself.
 
 Run what the environment allows, in this order, and report each result:
 
-1. `bash -n` on every script (`.sandbox/smoke-test.sh`, `.sandbox/<slug>/files/*`),
+1. `bash -n` on every script (`.sandbox/start.sh`, `.sandbox/smoke-test.sh`,
+   `.sandbox/<slug>/files/*`),
    `shellcheck` if installed, and a YAML parse of both descriptors, the compose
    file and workflow (`actionlint` on the workflow if installed). The marker
    grep from step 3.
@@ -334,7 +354,10 @@ real build. Don't claim it works when it hasn't been built.
 
 Summarise for the user: what was added for this repo, any choices you made
 for them (hosts, ports, pins, the bind-address approach), what you verified
-and what you couldn't, and the first-run steps from the README. Point out
+and what you couldn't, and the first-run steps from the README: install sbx,
+the host-wide settings, the token in `~/.config/<owner>/<repo>/gh.env` with
+`chmod 600`, then `.sandbox/start.sh`. Point out that `start.sh` runs on
+their machine, so changes to `.sandbox/` deserve review before merging. Point out
 that the host-wide settings in step 2 of the README affect every sandbox on
 their machine, that clone mode still lets the agent read untracked files
 such as `.env`, and that `git push` through the proxy was verified on
