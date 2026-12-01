@@ -323,6 +323,11 @@ allow. This kit allows:
 
 - `github.com`, `api.github.com`, `codeload.github.com` (port 443 only, so no
   SSH)
+- `http-intake.logs.us5.datadoghq.com` (port 443), where Claude Code sends its
+  telemetry logs. Allowing it lets that telemetry out; blocking it is
+  harmless, as Claude just drops the logs. To stop the traffic instead, set
+  `DISABLE_TELEMETRY=1` (or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`) in
+  `env` in Claude Code's `~/.claude/settings.json`.
 
 Nothing else: the repo has no packages to fetch.
 
