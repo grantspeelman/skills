@@ -13,7 +13,7 @@ Grant Petersen-Speelman's preferred minimum set of agent skills, for Claude Code
 ### Setting up a new repo from inside a sandbox
 
 To run `setup-sbx` on a repo with no `.sandbox/` yet, from a throwaway sandbox,
-see [docs/setting-up-a-new-repo.md](docs/setting-up-a-new-repo.md).
+see [skills/setup-sbx/setting-up-a-new-repo.md](skills/setup-sbx/setting-up-a-new-repo.md).
 
 ## Install as a Claude Code plugin
 

@@ -1,10 +1,11 @@
 # Setting up a new repo from inside a sandbox
 
-**Not yet tried.** To run [`setup-sbx`](../skills/setup-sbx/SKILL.md) on a
-repo that has no `.sandbox/` yet, use a throwaway sandbox with the plain agent
-and no repo kit. First set up the host once as
-[`.sandbox/README.md`](../.sandbox/README.md) says (install sbx, `sbx login`,
-the deny-all preset, SSH agent forwarding off). Then, in the new repo:
+**Not yet tried.** To run [`setup-sbx`](SKILL.md) on a repo that has no
+`.sandbox/` yet, use a throwaway sandbox with the plain agent and no repo kit.
+First set up the host once as the template's
+[`.sandbox/README.md`](template/.sandbox/README.md) says (install sbx,
+`sbx login`, the deny-all preset, SSH agent forwarding off). Then, in the new
+repo:
 
 ```console
 cd <new-repo>
