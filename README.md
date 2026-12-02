@@ -12,57 +12,8 @@ Grant Petersen-Speelman's preferred minimum set of agent skills, for Claude Code
 
 ### Setting up a new repo from inside a sandbox
 
-**Not yet tried.** To run `setup-sbx` on a repo that has no `.sandbox/` yet,
-use a throwaway sandbox with the plain agent and no repo kit. First set up the
-host once as [`.sandbox/README.md`](.sandbox/README.md) says (install sbx,
-`sbx login`, the deny-all preset, SSH agent forwarding off). Then, in the new
-repo:
-
-```console
-cd <new-repo>
-sbx create --name <repo>-setup --clone -e CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1 claude .
-sbx policy allow network --sandbox <repo>-setup "github.com:443,api.github.com:443,codeload.github.com:443,raw.githubusercontent.com:443,objects.githubusercontent.com:443,release-assets.githubusercontent.com:443,docs.docker.com:443"
-sbx run --name <repo>-setup
-```
-
-The hosts let the agent install this plugin, read the sbx docs, and download
-GitHub releases to hash (release downloads redirect to
-`release-assets.githubusercontent.com`). Each is on port 443 only: a rule
-without a port allows every port, `github.com:22` (SSH) included.
-`CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` makes Claude Code clone the marketplace
-over HTTPS instead of trying SSH first. Inside Claude Code, run
-`/plugin marketplace add grantspeelman/skills`,
-`/plugin install gps-skills@gps-skills`, then `/setup-sbx`. For Codex, use
-`codex` as the agent in `sbx create`, open a shell in the sandbox
-(`sbx exec -it <repo>-setup bash`) and run
-`codex plugin marketplace add grantspeelman/skills`, then install
-`gps-skills` from `/plugins` in Codex and run `$setup-sbx`.
-
-The skill's verify step builds the kit with `docker buildx`, which needs
-Docker Hub: allow `registry-1.docker.io:443`, `auth.docker.io:443` and
-`production.cloudflare.docker.com:443` the same way. For anything else the
-survey needs (nodejs.org, a package registry), `sbx policy log` shows what
-was blocked, and `sbx policy allow network --sandbox <repo>-setup <host>:443`
-allows it.
-
-No GitHub token is needed: ask the agent to commit `.sandbox/` (and the
-workflow) on a branch and not push. Then, on the host:
-
-```console
-sbx exec <repo>-setup true                               # starts it again if it stopped on its own
-git fetch sandbox-<repo>-setup
-git diff origin/HEAD sandbox-<repo>-setup/<branch>      # review all of it: start.sh will run on your machine
-git checkout -b sbx-setup sandbox-<repo>-setup/<branch>
-git commit --amend --reset-author --no-edit             # if it's one commit: make it yours, not agent@…docker.internal
-sbx rm <repo>-setup
-```
-
-Without the repo's kit there's no `git-identity@1`, so the agent commits as
-`agent <agent@…docker.internal>`; the amend gives the commit your identity.
-
-Then do the normal first run from the new `.sandbox/README.md` (the token in
-`gh.env`, then `.sandbox/start.sh`), and push the `sbx-setup` branch from the
-host.
+To run `setup-sbx` on a repo with no `.sandbox/` yet, from a throwaway sandbox,
+see [skills/setup-sbx/setting-up-a-new-repo.md](skills/setup-sbx/setting-up-a-new-repo.md).
 
 ## Install as a Claude Code plugin
 
