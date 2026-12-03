@@ -18,25 +18,39 @@ put() { mkdir -p "$(dirname "$repo/$1")"; cat > "$repo/$1"; }
 
 # Prints the result of case $1: passed if $2 is 1, else failed, with output $3.
 report() {
+    local nl=$'\n'
     if [ "$2" = 1 ]; then
         echo "ok - $1"
     else
-        echo "FAIL - $1"; sed 's/^/    | /' <<< "$3"; failures=$((failures + 1))
+        echo "FAIL - $1"; printf '    | %s\n' "${3//$nl/$nl    | }"; failures=$((failures + 1))
     fi
 }
 
-# Runs the checker on the current fixture. Expects exit code $1 and exactly
-# the problems given as the remaining args, each a path:line prefix.
+# Prints how many lines of $2 start with "$1: ".
+count() {
+    local n=0 l
+    while IFS= read -r l; do
+        case "$l" in "$1: "*) n=$((n + 1)) ;; esac
+    done <<< "$2"
+    echo "$n"
+}
+
+# Runs the checker on the current fixture. Expects exit code $2 and exactly
+# the problems given as the remaining args, each a path:line, listed once per
+# problem at that location.
 expect() {
-    local name=$1 want=$2 got=0 output ok=1 loc
+    local name=$1 want=$2 got=0 output ok=1 loc wanted a
     shift 2
     output="$(GITHUB_ACTIONS='' "$checker" "$repo" 2>&1)" || got=$?
     [ "$got" = "$want" ] || { echo "  exit code $got, wanted $want"; ok=0; }
     for loc in "$@"; do
-        grep -qF -- "$loc: " <<< "$output" || { echo "  missing problem at $loc"; ok=0; }
+        wanted=0
+        for a in "$@"; do if [ "$a" = "$loc" ]; then wanted=$((wanted + 1)); fi; done
+        got="$(count "$loc" "$output")"
+        [ "$got" = "$wanted" ] || { echo "  $got problem(s) at $loc, wanted $wanted"; ok=0; }
     done
     if [ "$(grep -c '^skills/.*:[0-9]*: ' <<< "$output" || true)" != $# ]; then
-        echo "  wanted $# problem(s)"; ok=0
+        echo "  wanted $# problem(s) in all"; ok=0
     fi
     report "$name" "$ok" "$output"
 }
@@ -64,9 +78,21 @@ Placeholders: [p](<your-file>.md), [q](__PROJECT__/x), [r]({path}), [s]($DIR/x),
 Inline code isn't a link: `[x](../../README.md)`, and `AGENTS.md` or `.claude/settings.json` describe the user's repo.
 <img src="img.png" alt=""> <a href="references/b.md#part-two">b</a>
 [skipped](../../README.md) <!-- skill-refs: ignore -->
+Out and back in: [x](../a/x.md). Encoded: [sp](references/with%20space.md), [ang](<references/with space.md> "t").
+<a id='single'></a> [single-quoted anchor](#single), [no frontmatter](references/hr.md#top).
+
+[^1]: A footnote, not a link: missing.md
+
+- A list item with an indented fence:
+
+      ```sh
+      cat ../../README.md   # [indented fence](../../README.md)
+      ```
 
 ```md
 [in a fence](../../README.md) and `skills/other/SKILL.md` and the gps-skills README
+~~~
+[still in the fence](../../README.md)
 ```
 
 ~~~
@@ -82,7 +108,11 @@ Back to [SKILL.md](../SKILL.md#skill-a).
 # not a heading
 ```
 EOF
-touch "$repo/skills/a/img.png"
+touch "$repo/skills/a/img.png" "$repo/skills/a/x.md" "$repo/skills/a/references/with space.md"
+put skills/a/references/hr.md <<'EOF'
+---
+# Top
+EOF
 put skills/a/scripts/run.sh <<'EOF'
 echo "see the gps-skills README" # skill-refs: ignore
 EOF
@@ -151,6 +181,54 @@ expect "repo self-references" 1 skills/a/SKILL.md:2 skills/a/SKILL.md:3 skills/a
     skills/a/SKILL.md:4 skills/a/SKILL.md:4 skills/a/SKILL.md:5 skills/a/SKILL.md:5 \
     skills/a/scripts/x.sh:1 skills/a/agents/openai.yaml:1
 
+fixture more-escapes
+put skills/a/SKILL.md <<'EOF'
+# A
+[angle](<../../README.md>) and [encoded](gone%20file.md)
+[def]: <../../README.md>
+See the gps-skills repo's README.
+EOF
+put skills/a/a.dockerfile <<'EOF'
+# see the gps-skills README
+EOF
+put skills/a/bin/tool <<'EOF'
+echo "see the gps-skills README"
+EOF
+chmod +x "$repo/skills/a/bin/tool"
+put skills/a/data <<'EOF'
+not executable, so not scanned: the gps-skills README
+EOF
+expect "angle brackets, percent-encoding, wider denylist, dockerfiles and executables" 1 \
+    skills/a/SKILL.md:2 skills/a/SKILL.md:2 skills/a/SKILL.md:3 skills/a/SKILL.md:4 \
+    skills/a/a.dockerfile:1 skills/a/bin/tool:1
+
+fixture spaces
+put "skills/my skill, v2/SKILL.md" <<'EOF'
+# Mine
+[fine](other.md#mine) and [gone](gone.md)
+EOF
+put "skills/my skill, v2/other.md" <<'EOF'
+<a name="mine"></a>
+EOF
+expect "a skill folder name with spaces" 1 "skills/my skill, v2/SKILL.md:2"
+output="$(GITHUB_ACTIONS=true "$checker" "$repo" 2>&1 || true)"
+ok=0
+if grep -qF '::error file=skills/my skill%2C v2/SKILL.md,line=2::' <<< "$output"; then ok=1; fi
+report "GitHub annotations escape the file path" "$ok" "$output"
+
+fixture awk-fails
+put skills/a/SKILL.md <<'EOF'
+# A
+EOF
+mkdir -p "$tmp/fake-bin"
+printf '#!/bin/sh\nexit 3\n' > "$tmp/fake-bin/awk"
+chmod +x "$tmp/fake-bin/awk"
+got=0
+output="$(PATH="$tmp/fake-bin:$PATH" "$checker" "$repo" 2>&1)" || got=$?
+ok=0
+if [ "$got" = 2 ] && grep -qF 'awk failed on skills/a/SKILL.md' <<< "$output"; then ok=1; fi
+report "a failing awk stops the check with exit 2" "$ok" "exit $got: $output"
+
 fixture template-escape
 put skills/t/template/README.md <<'EOF'
 # T
@@ -169,7 +247,9 @@ touch "$repo/README.md"
 ln -s ../../README.md "$repo/skills/a/README.md"
 ln -s /etc/hosts "$repo/skills/a/hosts"
 ln -s ../a/SKILL.md "$repo/skills/a/fine.md"
-expect "symlinks outside the skill" 1 skills/a/README.md:1 skills/a/hosts:1
+mkdir -p "$repo/other"
+ln -s ../other "$repo/skills/o"
+expect "symlinks outside the skill, and a symlinked skill" 1 skills/a/README.md:1 skills/a/hosts:1 skills/o:1
 
 fixture git
 put skills/a/SKILL.md <<'EOF'

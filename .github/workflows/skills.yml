@@ -1,12 +1,12 @@
 # Fast checks on the skills, without Docker. Only skills/ ships when the
 # plugin is installed, so a skill that refers to the repo's README, docs/ or
 # another skill breaks once installed. It checks:
-#   • the repo's own scripts (scripts/), with bash -n and ShellCheck;
+#   • the repo's own scripts (scripts/), with the same pinned ShellCheck as
+#     the sandbox kit;
 #   • the reference checker, with its tests;
 #   • every skill's links, anchors, symlinks and repo self-references, with
 #     scripts/check-skill-refs.sh, which annotates any problem on the PR.
-# .github/workflows/sbx-ci.yml builds the sandbox kit and runs the same checks
-# in its smoke test.
+# The sandbox kit's smoke test (run by sbx-ci.yml) runs the same checks.
 name: skills
 
 on:
@@ -20,16 +20,25 @@ permissions:
 jobs:
   refs:
     runs-on: ubuntu-24.04
+    env:
+      # The kit's pin, from .sandbox/gps-skills/gps-skills.dockerfile (x86_64).
+      SHELLCHECK_VERSION: 0.11.0
+      SHELLCHECK_SHA256: b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Check scripts
+      - name: Install ShellCheck
         run: |
-          for f in scripts/*.sh; do bash -n "$f"; done
-          # ShellCheck comes with GitHub's Ubuntu runners.
-          shellcheck --severity=warning scripts/*.sh
+          curl -fsSL --retry 5 -o /tmp/shellcheck.tar.gz \
+            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.gz"
+          echo "${SHELLCHECK_SHA256}  /tmp/shellcheck.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/shellcheck.tar.gz -C /tmp "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
+          /tmp/shellcheck-v${SHELLCHECK_VERSION}/shellcheck --version | grep -qx "version: ${SHELLCHECK_VERSION}"
+
+      - name: Check scripts
+        run: /tmp/shellcheck-v${SHELLCHECK_VERSION}/shellcheck --severity=warning scripts/*.sh
 
       - name: Test the reference checker
         run: scripts/test-check-skill-refs.sh

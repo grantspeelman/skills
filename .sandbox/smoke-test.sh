@@ -46,7 +46,7 @@ shellcheck --version | grep -qx 'version: 0.11.0' || fail "shellcheck isn't the 
 pass "shellcheck 0.11.0"
 [ "$(gitleaks version)" = 8.30.1 ] || fail "gitleaks isn't the pinned 8.30.1"
 pass "gitleaks 8.30.1"
-mapfile -t scripts < <(git ls-files '*.sh' .sandbox/gps-skills/files/ scripts/)
+mapfile -t scripts < <(git ls-files '*.sh' .sandbox/gps-skills/files/)
 # Warnings and errors; info-level notes don't fail the check.
 shellcheck --severity=warning "${scripts[@]}" || fail "shellcheck found problems"
 pass "shellcheck passes on ${#scripts[@]} scripts"
