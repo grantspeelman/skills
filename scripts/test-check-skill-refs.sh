@@ -196,6 +196,8 @@ put skills/a/SKILL.md <<'EOF'
 [angle](<../../README.md>) and [encoded](gone%20file.md)
 [def]: <../../README.md>
 See the gps-skills repo's README.
+See the `gps-skills` README.
+Read the gps-skills' README.
 EOF
 put skills/a/a.dockerfile <<'EOF'
 # see the gps-skills README
@@ -209,6 +211,7 @@ not executable, so not scanned: the gps-skills README
 EOF
 expect "angle brackets, percent-encoding, wider denylist, dockerfiles and executables" 1 \
     skills/a/SKILL.md:2 skills/a/SKILL.md:2 skills/a/SKILL.md:3 skills/a/SKILL.md:4 \
+    skills/a/SKILL.md:5 skills/a/SKILL.md:6 \
     skills/a/a.dockerfile:1 skills/a/bin/tool:1
 
 fixture spaces

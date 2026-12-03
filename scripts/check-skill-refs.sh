@@ -16,7 +16,8 @@
 # Limitations: a link must fit on one line, and its target can't contain ( or
 # ); only # headings make anchors; fences inside blockquotes aren't
 # recognised; mawk (Ubuntu's default awk, so CI's) drops non-ASCII letters
-# from heading slugs, so anchors to such headings may be wrongly flagged.
+# from heading slugs, so anchors to such headings may be wrongly flagged; a
+# denylisted phrase that wraps onto the next line isn't caught.
 #
 # Usage: scripts/check-skill-refs.sh [repo-root]
 # Prints path:line: reason per problem and exits 1 if there are any (2 if the
@@ -25,7 +26,7 @@ set -euo pipefail
 
 # Extended regexes, matched against the lowercased line with URLs removed.
 DENYLIST=(
-    "gps-skills('s)?( (repo|repository|plugin)('s)?)? readme"
+    "\`?gps-skills\`?('s?)?( (repo|repository|plugin)('s)?)? readme"
     "this repo's readme"
     "this repository's readme"
     "the plugin's readme"
