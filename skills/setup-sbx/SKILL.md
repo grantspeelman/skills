@@ -311,7 +311,8 @@ with the tag as a comment.
 
 The template's `.sandbox/README.md` already covers the first run in order
 (install sbx on macOS and Ubuntu, `sbx login`, `sbx policy init deny-all`,
-SSH forwarding off, moving secrets out of the checkout, the token and
+SSH forwarding off, the optional `sbx settings set claude.remoteControl
+true`, moving secrets out of the checkout, the token and
 ruleset, then `sbx create --clone --kit --publish` (with the `-github` kit
 for agents that need it), `sbx secret set github
 --sandbox`, `sbx run --name`), day-to-day use (fetching `sandbox-<slug>`
@@ -372,6 +373,9 @@ that the host-wide settings in step 2 of the README affect every sandbox on
 their machine, that clone mode still lets the agent read untracked files
 such as `.env`, and that `git push` through the proxy was verified on
 2026-11-29 (sbx v0.54.1, `claude` workload with both kits) but is worth one
-try on a throwaway branch with their own token. Their own pushes go from
+try on a throwaway branch with their own token. Ask whether they want to use `claude
+remote-control` from the Claude app or claude.ai; if so, point them at the
+optional `sbx settings set claude.remoteControl true` in step 2 of the README,
+which no script runs for them. Their own pushes go from
 their normal checkout after `git fetch sandbox-<slug>`; a fresh clone made
 just for the sandbox has no GitHub login. Don't commit unless they ask.

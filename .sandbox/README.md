@@ -80,6 +80,17 @@ sbx daemon restart
   key reaches. This kit doesn't ask for it (v3 kits get no socket unless they
   request `ssh-agent@1`), but turn it off so no kit can. git goes over HTTPS.
 
+Optional: to drive the Claude agent in a sandbox from the Claude app or
+claude.ai with `claude remote-control`, turn on remote control. It's off by
+default, applies to every sandbox on the machine, and only matters for the
+`claude` agent. It loosens the lockdown: your Claude account can then drive
+the `claude` agent in any sandbox on this machine. Not yet tried; if it
+doesn't take effect, `sbx daemon restart` or recreate the sandbox:
+
+```console
+sbx settings set claude.remoteControl true
+```
+
 ### 3. Move secrets out of the checkout
 
 Clone mode protects your checkout from changes, **not from reading**. The
