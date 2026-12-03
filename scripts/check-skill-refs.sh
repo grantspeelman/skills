@@ -23,9 +23,9 @@
 # check itself fails). With GITHUB_ACTIONS=true it also prints ::error lines.
 set -euo pipefail
 
-# Extended regexes, matched against the lowercased line.
+# Extended regexes, matched against the lowercased line with URLs removed.
 DENYLIST=(
-    'gps-skills[^.]*readme'
+    "gps-skills('s)?( (repo|repository|plugin)('s)?)? readme"
     "this repo's readme"
     "this repository's readme"
     "the plugin's readme"
@@ -45,9 +45,10 @@ function skippable(t) {
 function link(t) {
     t = trim(t)
     # <target>, which may hold spaces, or target "title"
-    if (match(t, /^<[^<>]*>/) && (RLENGTH == length(t) || substr(t, RLENGTH + 1, 1) ~ /[ \t]/))
-        t = substr(t, 2, RLENGTH - 2)
-    else
+    if (match(t, /^<[^<>]*>/) && (RLENGTH == length(t) || substr(t, RLENGTH + 1, 1) ~ /[ \t]/)) {
+        t = trim(substr(t, 2, RLENGTH - 2))
+        if (t !~ /[\/.]/) return   # a <placeholder>, not a path
+    } else
         sub(/[ \t].*/, "", t)
     if (t != "" && !skippable(t)) out("L", t)
 }
@@ -55,9 +56,9 @@ function code(t) {
     t = trim(t); sub(/[ \t].*/, "", t)
     if ((t ~ /^skills\// || t ~ /^\.\.\//) && !skippable(t)) out("C", t)
 }
-function deny(   i, l) {
-    l = tolower($0)
-    for (i = 1; i <= ndeny; i++) if (match(l, denied[i])) out("P", substr($0, RSTART, RLENGTH))
+function deny(   i, s, l) {
+    s = $0; gsub(/[A-Za-z]+:\/\/[^ )>]*/, "", s); l = tolower(s)
+    for (i = 1; i <= ndeny; i++) if (match(l, denied[i])) out("P", substr(s, RSTART, RLENGTH))
 }
 function closes_fence(   s) {
     s = trim($0)
@@ -138,6 +139,19 @@ scan_file() {
     }
 }
 
+# Sets REPLY to $1 with each %XX decoded. A stray % and backslashes stay as
+# they are.
+decode() {
+    local s=$1 out="" ch re='%([0-9A-Fa-f][0-9A-Fa-f])'
+    while [[ $s =~ $re ]]; do
+        out="$out${s%%"${BASH_REMATCH[0]}"*}"
+        printf -v ch '%b' "\\x${BASH_REMATCH[1]}"
+        out="$out$ch"
+        s=${s#*"${BASH_REMATCH[0]}"}
+    done
+    REPLY="$out$s"
+}
+
 # GitHub's escaping for workflow command properties.
 escape_prop() {
     local s=${1//%/%25} cr=$'\r' nl=$'\n'
@@ -192,7 +206,8 @@ check_link() { # file line target
     path=${t%%#*}
     if [[ $t == *#* ]]; then frag=${t#*#}; fi
     path=${path%%\?*}
-    if [[ $path == *%* ]]; then path="$(printf '%b' "${path//%/\\x}")"; fi
+    decode "$path"
+    path=$REPLY
     case "$path" in
         /*) problem "$file" "$line" "$t is an absolute path; link inside $ROOT/ instead"; return ;;
         skills/*) problem "$file" "$line" "$t is a repo path; link relative to this file, inside $ROOT/"; return ;;

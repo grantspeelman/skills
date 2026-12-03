@@ -52,6 +52,9 @@ expect() {
     if [ "$(grep -c '^skills/.*:[0-9]*: ' <<< "$output" || true)" != $# ]; then
         echo "  wanted $# problem(s) in all"; ok=0
     fi
+    if grep -v -e '^skills/.*:[0-9]*: ' -e '^check-skill-refs: ' <<< "$output" | grep -q .; then
+        echo "  unexpected output"; ok=0
+    fi
     report "$name" "$ok" "$output"
 }
 
@@ -80,6 +83,11 @@ Inline code isn't a link: `[x](../../README.md)`, and `AGENTS.md` or `.claude/se
 [skipped](../../README.md) <!-- skill-refs: ignore -->
 Out and back in: [x](../a/x.md). Encoded: [sp](references/with%20space.md), [ang](<references/with space.md> "t").
 <a id='single'></a> [single-quoted anchor](#single), [no frontmatter](references/hr.md#top).
+More placeholders: [ph](<path>), [ph2](<your link>), <img src="<logo>">, [blank](< >), [padded](< ./ >).
+Stray % and a backslash: [pct](100%.md), [bs](back\slash.md).
+Install `gps-skills` from /plugins, then read your project's README.
+[guide](https://github.com/o/gps-skills#install), the README of your repo.
+[readme link](https://github.com/x/gps-skills/blob/main/README.md), <https://example.com/docs/setting-up>
 
 [^1]: A footnote, not a link: missing.md
 
@@ -108,7 +116,8 @@ Back to [SKILL.md](../SKILL.md#skill-a).
 # not a heading
 ```
 EOF
-touch "$repo/skills/a/img.png" "$repo/skills/a/x.md" "$repo/skills/a/references/with space.md"
+touch "$repo/skills/a/img.png" "$repo/skills/a/x.md" "$repo/skills/a/references/with space.md" \
+    "$repo/skills/a/100%.md" "$repo/skills/a/back\slash.md"
 put skills/a/references/hr.md <<'EOF'
 ---
 # Top
