@@ -80,6 +80,18 @@ sbx daemon restart
   key reaches. This kit doesn't ask for it (v3 kits get no socket unless they
   request `ssh-agent@1`), but turn it off so no kit can. git goes over HTTPS.
 
+**Optional: Claude remote control.** To drive the Claude agent in a sandbox
+from the Claude app or claude.ai with `claude remote-control`, turn on remote
+control. It's off by default, applies to every sandbox on the machine, and
+only matters for the `claude` agent. It loosens the lockdown: your Claude
+account can then drive the `claude` agent in any sandbox on this machine. Not
+yet tried; if it doesn't take effect, `sbx daemon restart` or recreate the
+sandbox:
+
+```console
+sbx settings set claude.remoteControl true
+```
+
 ### 3. Move secrets out of the checkout
 
 Clone mode protects your checkout from changes, **not from reading**. The
@@ -367,13 +379,16 @@ remote's branches go with it. A sandbox keeps the kit it was created with.
   with privilege, before you check out or merge an agent branch (step 5).
 - **stdio MCP servers run on the host**, outside the VM, if you register any
   with `sbx mcp add`. Only add servers you'd trust on the host.
+- **`claude.remoteControl`**, if turned on (step 2), lets your Claude account
+  drive the `claude` agent in any sandbox on this machine.
 - **Network rules match hostnames**, not IPs (above). If your organization
   sets a sandbox policy, kit and local rules can't go beyond it.
 - **`--kit` is experimental** in sbx, as are `sbx kit` commands; flags and
   formats may change between releases.
 - **Not tried yet:** `start.sh --reset` against real sbx, `start.sh` on
-  macOS (bash 3.2), `sbx kit validate --offline`, and an agent that brings
-  its own `github` credential combined with the `-github` kit.
+  macOS (bash 3.2), `sbx kit validate --offline`, `claude.remoteControl`, and
+  an agent that brings its own `github` credential combined with the `-github`
+  kit.
 
 ## What the setup-sbx template has been tested with
 
