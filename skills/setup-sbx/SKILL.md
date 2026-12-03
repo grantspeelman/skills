@@ -165,15 +165,20 @@ commands you'll use to prove it works. Ask about anything ambiguous (two Node
 versions, a service only some developers run, a host you're unsure of)
 before building.
 
-Also ask what to do about Claude Code's telemetry. It only matters if they'll
-run the `claude` workload: Claude Code posts telemetry logs to
-`http-intake.logs.us5.datadoghq.com:443`, which deny-all blocks, so it shows
-up again and again in `sbx policy log`. The choices:
+Also ask what to do about Claude Code's telemetry. Skip the question (and
+leave it blocked) if they won't run the `claude` workload, or use Claude
+through Bedrock or Vertex, which don't send it. Otherwise Claude Code posts
+telemetry logs to `http-intake.logs.us5.datadoghq.com:443`, which deny-all
+blocks, so it shows up again and again in `sbx policy log`. The choices:
 
-- **Leave it blocked** (the default): harmless, as Claude pauses a few
-  minutes after a 403 and drops the logs, but noisy in the policy log.
+- **Leave it blocked** (the default): harmless, as Claude drops the logs,
+  but it may back off for a few minutes or keep retrying, so the policy log
+  can be noisy.
 - **Allow** the host, so the telemetry goes out.
-- **Disable** the telemetry, so Claude doesn't send it at all.
+- **Disable** the telemetry, so Claude doesn't send it at all. This turns
+  off all of Claude Code's telemetry (feature flags included), not only this
+  host. The kit exports the variable to whichever agent runs, which is
+  harmless to the others.
 
 ### 3. Render the template
 
@@ -228,8 +233,8 @@ Follow the dockerfile's own rules:
 - Install under `/out/opt/<tool>-<version>` or `/out/usr/local`, with
   symlinks in `/out/usr/local/bin`. SPEC-v3 §10 says a mixin's `ENV` (and
   `PATH` additions) merge into the composed image, but that's untested in
-  sbx; for environment, prefer `args` with `env:`, which is explicit and can
-  be overridden per sandbox.
+  sbx; for environment, prefer `args` with `env:`, which is explicit and
+  whose value can be changed per sandbox at create (though not unset).
 - Prefer static binaries; a dynamic one links against the workload's
   libraries, so the CI smoke test must run it.
 - Don't add `provides` for tools the workload may also provide (`node`,
@@ -284,31 +289,38 @@ agent note and say "This repo has no dev servers" in the README.
   telemetry and expected.
 - **Allow**: add `http-intake.logs.us5.datadoghq.com:443` to `runtime.allow`
   with a comment saying it's Claude Code's telemetry. In the descriptor's
-  header, change "Agent and model-provider hosts come from the agent's own
-  kit, not from here." to add "except Claude Code's telemetry host (see the
-  network policy below)". Add a bullet for it to the list that replaces
+  header, add "except Claude Code's telemetry host (see the network policy
+  below)" to the sentence ending "not from here." (it's split across two
+  lines). Add a bullet for it to the list that replaces
   `__PROJECT_NETWORK_DOCS__`: what it is, that allowing it lets the telemetry
-  out, that blocking it is harmless, and how to disable it instead (the kit
-  arg below, or `env` in `~/.claude/settings.json`). This repo's own
-  `.sandbox/` does exactly this.
-- **Disable**: Claude Code skips the telemetry when `DISABLE_TELEMETRY` (or
-  `DO_NOT_TRACK`, or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`) is set. The
-  workload's entrypoint starts `claude`, so a shell export inside the
-  sandbox doesn't reach it; export it from the kit with an arg instead. Put
-  it in the one top-level `args:` block that replaces `# __PROJECT_PORTS__`,
-  beside `devServerHost` if Ports added it (never a second `args:` key):
+  out, that blocking it is harmless, and how to disable it instead (add the
+  `disableTelemetry` kit arg described below, or set `env` in
+  `~/.claude/settings.json` inside the sandbox, which is lost when the
+  sandbox is recreated). This repo's own `.sandbox/` is an example.
+- **Disable**: Claude Code skips the telemetry when `DISABLE_TELEMETRY` or
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set to a non-empty value
+  (`DO_NOT_TRACK` must be `1`/`true`). The workload's entrypoint starts
+  `claude`, so a shell export inside the sandbox doesn't reach it, and
+  `~/.claude/settings.json` inside the sandbox is lost when it's recreated;
+  export it from the kit with an arg instead. Put it in the one top-level
+  `args:` block that replaces `# __PROJECT_PORTS__`, beside `devServerHost`
+  if Ports added it (never a second `args:` key):
 
   ```yaml
   args:
     disableTelemetry:
       default: "1"
-      description: Stop Claude Code sending telemetry from the sandbox
+      description: >-
+        Stop Claude Code sending telemetry from the sandbox (any non-empty
+        value disables it; set "" to re-enable)
       env: DISABLE_TELEMETRY
   ```
 
-  Under the README's Network policy list, say that the kit sets
-  `DISABLE_TELEMETRY=1` so Claude Code sends no telemetry, and that this is
-  why `http-intake.logs.us5.datadoghq.com` isn't allowlisted.
+  Overriding the arg to `0` or `false` does not re-enable the telemetry;
+  only an empty string does. Under the README's Network policy list, say
+  that the kit sets `DISABLE_TELEMETRY=1` so Claude Code sends no telemetry,
+  that this is why `http-intake.logs.us5.datadoghq.com` isn't allowlisted,
+  and that setting the arg to an empty string turns it back on.
 
 **Dependencies (`# __PROJECT_SETUP__`).** Set `deps_lockfiles` to the
 lockfiles, `deps_ready` to a cheap presence check of the install output, and

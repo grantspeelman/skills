@@ -37,7 +37,7 @@ capabilities:
           # Source tarballs (gh, package managers fetching from GitHub).
           - codeload.github.com:443
           # Claude Code's Datadog telemetry (unused by other agents). Allowing
-          # it sends that telemetry instead of logging a 403 every few minutes.
+          # it sends that telemetry instead of logging repeated 403s.
           - http-intake.logs.us5.datadoghq.com:443
 
   # Commit identity: sbx gives the agent user the host's git user.name and
