@@ -46,10 +46,14 @@ shellcheck --version | grep -qx 'version: 0.11.0' || fail "shellcheck isn't the 
 pass "shellcheck 0.11.0"
 [ "$(gitleaks version)" = 8.30.1 ] || fail "gitleaks isn't the pinned 8.30.1"
 pass "gitleaks 8.30.1"
-mapfile -t scripts < <(git ls-files '*.sh' .sandbox/gps-skills/files/)
+mapfile -t scripts < <(git ls-files '*.sh' .sandbox/gps-skills/files/ scripts/)
 # Warnings and errors; info-level notes don't fail the check.
 shellcheck --severity=warning "${scripts[@]}" || fail "shellcheck found problems"
 pass "shellcheck passes on ${#scripts[@]} scripts"
+scripts/test-check-skill-refs.sh > /tmp/skill-refs-tests.log 2>&1 || { cat /tmp/skill-refs-tests.log >&2; fail "check-skill-refs tests failed"; }
+pass "check-skill-refs tests pass"
+scripts/check-skill-refs.sh > /tmp/skill-refs.log 2>&1 || { cat /tmp/skill-refs.log >&2; fail "a skill refers to something outside its folder, which doesn't ship"; }
+pass "skills only refer inside their own folders"
 
 echo "# sandbox boundary"
 if in_sandbox; then

@@ -1,0 +1,38 @@
+# Fast checks on the skills, without Docker. Only skills/ ships when the
+# plugin is installed, so a skill that refers to the repo's README, docs/ or
+# another skill breaks once installed. It checks:
+#   • the repo's own scripts (scripts/), with bash -n and ShellCheck;
+#   • the reference checker, with its tests;
+#   • every skill's links, anchors, symlinks and repo self-references, with
+#     scripts/check-skill-refs.sh, which annotates any problem on the PR.
+# .github/workflows/sbx-ci.yml builds the sandbox kit and runs the same checks
+# in its smoke test.
+name: skills
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  refs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check scripts
+        run: |
+          for f in scripts/*.sh; do bash -n "$f"; done
+          # ShellCheck comes with GitHub's Ubuntu runners.
+          shellcheck --severity=warning scripts/*.sh
+
+      - name: Test the reference checker
+        run: scripts/test-check-skill-refs.sh
+
+      - name: Check skill references
+        run: scripts/check-skill-refs.sh

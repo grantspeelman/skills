@@ -10,11 +10,14 @@ This repo is a Claude Code and Codex plugin (`gps-skills`) that packages a set o
 - `.codex-plugin/plugin.json` and `.agents/plugins/marketplace.json` – the same for Codex
 - `skills/<name>/agents/openai.yaml` – optional Codex-only skill settings
 - `README.md` – skill list and install steps
+- `scripts/` – repo checks, such as `check-skill-refs.sh` and its tests; not part of the plugin
+- `.github/workflows/skills.yml` – fast CI for `scripts/` and the skills' references
 
 ## Rules
 
 - Each skill needs a `SKILL.md` with `name` and `description` frontmatter. The name must match the folder name.
 - When adding, removing or renaming a skill, update the list in `README.md`.
+- Only `skills/` ships, so a skill's links, paths and symlinks must stay inside its own folder (a `template/` folder is its own root), and it mustn't send readers to this repo's README or docs. `scripts/check-skill-refs.sh` checks this; the smoke test and `.github/workflows/skills.yml` run it.
 - Keep the `name`, `version` and `description` in sync across the Claude and Codex manifests.
 - When a change touches anything under `skills/`, bump `version` in `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`, keeping them the same. Use semver: patch when updating a skill, minor when adding a new skill, major when deleting or renaming a skill.
 - Skills are shared by Claude Code and Codex. Claude-only frontmatter (`disable-model-invocation`, `argument-hint`) needs a Codex equivalent in `agents/openai.yaml`, and don't rely on a Claude-only tool without saying what to do without it.
