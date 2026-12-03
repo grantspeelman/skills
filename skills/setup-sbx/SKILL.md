@@ -53,6 +53,10 @@ folder can't be committed there.
     config --global` fallback, and the smoke test fails inside a sandbox
     with no identity. Verified working from the mixin on 2026-11-29.
   - `agent-context@1` notes telling the agent how the sandbox works.
+
+  Its overlay always adds Debian trixie's `less`, pinned by version, with
+  `pager` linked to it: Debian's git runs `pager`, which Docker's agent
+  workloads lack, so without it `git branch` fails with "cannot run pager".
 - `.sandbox/<slug>-github/`: a declaration-only mixin with `credential@1` for the
   `github` service (optional), so the host proxy puts the token from `sbx
   secret set github` on requests to `github.com` and `api.github.com` and the
@@ -65,10 +69,10 @@ folder can't be committed there.
   lockfile hash, and `docker compose up --wait` for `.sandbox/compose.yaml`.
 - `.sandbox/compose.yaml`: backing services on the sandbox's private Docker
   Engine.
-- `.sandbox/smoke-test.sh`: checks the overlay, git over HTTPS, the git
-  identity, `setup.sh` and its idempotence, the project, and (inside a
-  sandbox) no SSH agent, a blocked non-allowlisted host (the proxy answers
-  403) and running services.
+- `.sandbox/smoke-test.sh`: checks the overlay, git over HTTPS, the pager
+  (the kit's `less` and git's pager run), the git identity, `setup.sh` and
+  its idempotence, the project, and (inside a sandbox) no SSH agent, a
+  blocked non-allowlisted host (the proxy answers 403) and running services.
 - `.sandbox/start.sh`: the host-side wrapper the README leads with.
   `.sandbox/start.sh [--reset] [agent] [-- agent args]` creates the sandbox
   the first time (`--clone`, both kits or only the main one for agents that
