@@ -54,8 +54,8 @@ folder can't be committed there.
     with no identity. Verified working from the mixin on 2026-11-29.
   - `agent-context@1` notes telling the agent how the sandbox works.
 
-  Its overlay always adds Debian trixie's `less`, pinned by version, with
-  `pager` linked to it: Debian's git runs `pager`, which Docker's agent
+  Its overlay always adds a `pager` command (`files/pager`) that runs the
+  workload's `less`: Debian's git runs `pager`, which Docker's agent
   workloads lack, so without it `git branch` fails with "cannot run pager".
 - `.sandbox/<slug>-github/`: a declaration-only mixin with `credential@1` for the
   `github` service (optional), so the host proxy puts the token from `sbx
@@ -70,7 +70,7 @@ folder can't be committed there.
 - `.sandbox/compose.yaml`: backing services on the sandbox's private Docker
   Engine.
 - `.sandbox/smoke-test.sh`: checks the overlay, git over HTTPS, the pager
-  (the kit's `less` and git's pager run), the git identity, `setup.sh` and
+  (the kit's `pager` and git's pager run), the git identity, `setup.sh` and
   its idempotence, the project, and (inside a sandbox) no SSH agent, a
   blocked non-allowlisted host (the proxy answers 403) and running services.
 - `.sandbox/start.sh`: the host-side wrapper the README leads with.

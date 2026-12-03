@@ -22,24 +22,14 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # The kit's own scripts: git over HTTPS (install hook), dependency install and
-# services (startup hook), and the git credential helper.
+# services (startup hook), the git credential helper, and `pager`.
 COPY --chmod=0755 files/ /out/usr/local/libexec/sbx-gps-skills/
 
-# less, with `pager` linked to it: Debian's git (and man) run `pager` when no
-# pager is set, and Docker's agent workloads have no `pager` (and not every
-# workload has less), so `git branch` failed with "cannot run pager". Debian
-# trixie's own package, pinned by version and checked by apt against
-# Debian's signed indexes. It links only libc6 and libtinfo6, which the
-# workload's bash needs too.
-ARG LESS_VERSION=668-1
-RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends "less=${LESS_VERSION}"; \
-    rm -rf /var/lib/apt/lists/*; \
-    mkdir -p /out/usr/local/bin; \
-    install -m755 /usr/bin/less /out/usr/local/bin/less; \
-    ln -s less /out/usr/local/bin/pager; \
-    [[ "$(/out/usr/local/bin/less --version)" == "less ${LESS_VERSION%%-*} "* ]]
+# `pager` on PATH (the script is in files/): Debian's git runs `pager` when
+# no pager is set, and Docker's agent workloads have none, so `git branch`
+# failed with "cannot run pager".
+RUN mkdir -p /out/usr/local/bin \
+ && ln -s /usr/local/libexec/sbx-gps-skills/pager /out/usr/local/bin/pager
 
 # ShellCheck: lints the skills' bash scripts (the smoke test runs it). Static
 # binary; checksums are the release assets' published SHA-256 digests.

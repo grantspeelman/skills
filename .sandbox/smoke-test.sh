@@ -33,12 +33,10 @@ else
 fi
 
 echo "# pager"
-[ "$(command -v less)" = /usr/local/bin/less ] || fail "the kit's less isn't first on PATH ($(command -v less || echo none))"
 [ "$(command -v pager)" = /usr/local/bin/pager ] || fail "the kit's pager isn't first on PATH ($(command -v pager || echo none))"
 [ "$(printf 'x\n' | pager)" = x ] || fail "pager doesn't run"
-pass "less runs as pager"
-git_pager="$(git var GIT_PAGER)"
-command -v "${git_pager%% *}" >/dev/null || fail "git's pager ($git_pager) isn't on PATH"
+pass "pager runs"
+git_pager="$(git var GIT_PAGER)" || fail "git var GIT_PAGER failed"
 # git runs its pager through the shell.
 [ "$(printf 'x\n' | sh -c "$git_pager")" = x ] || fail "git's pager ($git_pager) doesn't run"
 pass "git's pager ($git_pager) runs"

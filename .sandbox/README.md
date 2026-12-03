@@ -415,11 +415,9 @@ and the smoke test above, which checks the boundary when run inside a sandbox.
 
 ## Project toolchain
 
-Whatever the project, the overlay adds Debian trixie's `less` (pinned by
-version, `LESS_VERSION` in the dockerfile) with `pager` linked to it, since
-Debian's git runs `pager` and Docker's agent workloads have none. The build
-fails once Debian replaces the pinned version; then set `LESS_VERSION` to the
-one `apt-get update && apt-cache policy less` shows in `debian:trixie-slim`.
+Whatever the project, the overlay adds a `pager` command that runs the
+workload's `less`, since Debian's git runs `pager` and Docker's agent
+workloads have none.
 
 For this repo, the overlay (`.sandbox/gps-skills/gps-skills.dockerfile`) also
 adds two pinned, SHA-256-checked static binaries on top of the agent's
