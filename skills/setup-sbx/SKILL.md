@@ -373,9 +373,9 @@ that the host-wide settings in step 2 of the README affect every sandbox on
 their machine, that clone mode still lets the agent read untracked files
 such as `.env`, and that `git push` through the proxy was verified on
 2026-11-29 (sbx v0.54.1, `claude` workload with both kits) but is worth one
-try on a throwaway branch with their own token. Ask whether they want to use `claude
-remote-control` from the Claude app or claude.ai; if so, point them at the
-optional `sbx settings set claude.remoteControl true` in step 2 of the README,
-which no script runs for them. Their own pushes go from
-their normal checkout after `git fetch sandbox-<slug>`; a fresh clone made
-just for the sandbox has no GitHub login. Don't commit unless they ask.
+try on a throwaway branch with their own token. Ask whether they want to
+use `claude remote-control` from the Claude app or claude.ai; if so, point
+them at the optional `sbx settings set claude.remoteControl true` in step 2
+of the README, which no script runs for them. Their own pushes go from their
+normal checkout after `git fetch sandbox-<slug>`; a fresh clone made just
+for the sandbox has no GitHub login. Don't commit unless they ask.
