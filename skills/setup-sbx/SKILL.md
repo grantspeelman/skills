@@ -42,7 +42,8 @@ folder can't be committed there.
   nothing is tied to one agent. It declares:
   - `network-policy@1` runtime allow rules for this repo's hosts only
     (GitHub on 443 to start with). Agent and model-provider hosts come from
-    the agent's own kit.
+    the agent's own kit; the one exception is Claude Code's telemetry host,
+    if the user chooses to allow it.
   - `lifecycle@1`: an install hook (root, once) that sends GitHub git traffic
     over HTTPS with a fallback credential helper returning the placeholder,
     and a startup hook (every start) running `setup.sh`.
@@ -164,6 +165,21 @@ commands you'll use to prove it works. Ask about anything ambiguous (two Node
 versions, a service only some developers run, a host you're unsure of)
 before building.
 
+Also ask what to do about Claude Code's telemetry. Skip the question (and
+leave it blocked) if they won't run the `claude` workload, or use Claude
+through Bedrock or Vertex, which don't send it. Otherwise Claude Code posts
+telemetry logs to `http-intake.logs.us5.datadoghq.com:443`, which deny-all
+blocks, so it shows up again and again in `sbx policy log`. The choices:
+
+- **Leave it blocked** (the default): harmless, as Claude drops the logs,
+  but it may back off for a few minutes or keep retrying, so the policy log
+  can be noisy.
+- **Allow** the host, so the telemetry goes out.
+- **Disable** the telemetry, so Claude doesn't send it at all. This turns
+  off all of Claude Code's telemetry (feature flags included), not only this
+  host. The kit exports the variable to whichever agent runs, which is
+  harmless to the others.
+
 ### 3. Render the template
 
 ```bash
@@ -186,7 +202,7 @@ The rendered files carry markers to replace (and remove once used):
 |---|---|---|
 | `# __PROJECT_TOOLCHAIN__` | `.sandbox/<slug>/<slug>.dockerfile` | Runtimes, CLIs and libraries the workload lacks |
 | `# __PROJECT_NETWORK__` | `.sandbox/<slug>/<slug>.yaml` | `runtime.allow` hosts from the survey, one comment each |
-| `# __PROJECT_PORTS__` | `.sandbox/<slug>/<slug>.yaml` (top level) | An `args:` block exporting the dev server's bind address, or nothing |
+| `# __PROJECT_PORTS__` | `.sandbox/<slug>/<slug>.yaml` (top level) | An `args:` block exporting the dev server's bind address and/or `DISABLE_TELEMETRY`, or nothing |
 | `# __PROJECT_PORTS__` | `.sandbox/start.sh` (above `publish_ports=()`) | The ports, e.g. `publish_ports=(3000 5173)`; with none, a "no dev servers" comment |
 | `__PROJECT_PORTS__` | `.sandbox/<slug>/<slug>.yaml` (agent notes), `.sandbox/README.md` (`sbx create` line) | How the agent starts dev servers; `--publish <port>` flags |
 | `# __PROJECT_SETUP__` | `.sandbox/<slug>/files/setup.sh` | `deps_lockfiles`, `deps_ready`, `deps_install`, local `.env` |
@@ -215,8 +231,10 @@ Follow the dockerfile's own rules:
   didn't get from a real download or a published file.** If you can't reach
   the network, leave a clearly failing placeholder and tell the user.
 - Install under `/out/opt/<tool>-<version>` or `/out/usr/local`, with
-  symlinks in `/out/usr/local/bin`. A mixin can't set the workload's `PATH`
-  or environment except through `args` with `env:`.
+  symlinks in `/out/usr/local/bin`. SPEC-v3 §10 says a mixin's `ENV` (and
+  `PATH` additions) merge into the composed image, but that's untested in
+  sbx; for environment, prefer `args` with `env:`, which is explicit and
+  whose value can be changed per sandbox at create (though not unset).
 - Prefer static binaries; a dynamic one links against the workload's
   libraries, so the CI smoke test must run it.
 - Don't add `provides` for tools the workload may also provide (`node`,
@@ -228,9 +246,11 @@ Follow the dockerfile's own rules:
 
 **Network (`# __PROJECT_NETWORK__`).** Add the survey's hosts as
 `host:443` entries (or the port the service uses), one comment each. Nothing
-broader than the repo needs: no `*`, no agent or model-provider hosts. If
-`.sandbox/compose.yaml` has services, add the Docker Hub hosts (or the services'
-registry). Replace `__PROJECT_NETWORK_DOCS__` with the same list as bullets.
+broader than the repo needs: no `*`, no agent or model-provider hosts (the one
+exception is Claude Code's telemetry host, if the user chose to allow it; see
+below). If `.sandbox/compose.yaml` has services, add the Docker Hub hosts (or
+the services' registry). Replace `__PROJECT_NETWORK_DOCS__` with the same list
+as bullets.
 
 **Ports.** For each dev-server port from the survey, put `--publish <port>`
 in the README's `sbx create` line (replace `__PROJECT_PORTS__`; with no
@@ -240,7 +260,9 @@ ports, remove the marker), and the same ports in `start.sh`'s
 `[::]`) inside the sandbox:
 
 - If it reads an env var for its bind address, export it from the kit with
-  an arg in place of `# __PROJECT_PORTS__`:
+  an arg in place of `# __PROJECT_PORTS__` (one `args:` block in all: if the
+  user chose to disable Claude Code's telemetry, `disableTelemetry` goes in
+  it too; see below):
 
   ```yaml
   args:
@@ -258,6 +280,47 @@ Replace the agent note with one line naming the dev command, its port and
 how it binds. Replace `__PROJECT_PORTS_DOCS__` with a table of each port,
 what serves it and where the port came from. With no dev servers, remove the
 agent note and say "This repo has no dev servers" in the README.
+
+**Claude Code telemetry.** Apply the user's answer from step 2:
+
+- **Leave it blocked** (the default): nothing to add. Optionally, under the
+  README's Network policy list, note that 403s for
+  `http-intake.logs.us5.datadoghq.com` in `sbx policy log` are Claude Code's
+  telemetry and expected.
+- **Allow**: add `http-intake.logs.us5.datadoghq.com:443` to `runtime.allow`
+  with a comment saying it's Claude Code's telemetry. In the descriptor's
+  header, add "except Claude Code's telemetry host (see the network policy
+  below)" to the sentence ending "not from here." (it's split across two
+  lines). Add a bullet for it to the list that replaces
+  `__PROJECT_NETWORK_DOCS__`: what it is, that allowing it lets the telemetry
+  out, that blocking it is harmless, and how to disable it instead (add the
+  `disableTelemetry` kit arg described below, or set `env` in
+  `~/.claude/settings.json` inside the sandbox, which is lost when the
+  sandbox is recreated). This repo's own `.sandbox/` is an example.
+- **Disable**: Claude Code skips the telemetry when `DISABLE_TELEMETRY` or
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set to a non-empty value
+  (`DO_NOT_TRACK` must be `1`/`true`). The workload's entrypoint starts
+  `claude`, so a shell export inside the sandbox doesn't reach it, and
+  `~/.claude/settings.json` inside the sandbox is lost when it's recreated;
+  export it from the kit with an arg instead. Put it in the one top-level
+  `args:` block that replaces `# __PROJECT_PORTS__`, beside `devServerHost`
+  if Ports added it (never a second `args:` key):
+
+  ```yaml
+  args:
+    disableTelemetry:
+      default: "1"
+      description: >-
+        Stop Claude Code sending telemetry from the sandbox (any non-empty
+        value disables it; set "" to re-enable)
+      env: DISABLE_TELEMETRY
+  ```
+
+  Overriding the arg to `0` or `false` does not re-enable the telemetry;
+  only an empty string does. Under the README's Network policy list, say
+  that the kit sets `DISABLE_TELEMETRY=1` so Claude Code sends no telemetry,
+  that this is why `http-intake.logs.us5.datadoghq.com` isn't allowlisted,
+  and that setting the arg to an empty string turns it back on.
 
 **Dependencies (`# __PROJECT_SETUP__`).** Set `deps_lockfiles` to the
 lockfiles, `deps_ready` to a cheap presence check of the install output, and
@@ -358,12 +421,13 @@ real build. Don't claim it works when it hasn't been built.
 ### 7. Hand over
 
 Summarise for the user: what was added for this repo, any choices you made
-for them (hosts, ports, pins, the bind-address approach), what you verified
-and what you couldn't, and the first-run steps from the README: install sbx,
-the host-wide settings, the token in `~/.config/<owner>/<repo>/gh.env` with
-`chmod 600`, then `.sandbox/start.sh`. Point out that `start.sh` runs on
-their machine from the working tree, so even checking out an agent branch
-makes the next run use the agent's version: review `git diff
+for them (hosts, ports, pins, the bind-address approach, Claude Code's
+telemetry), what you verified and what you couldn't, and the first-run steps
+from the README: install sbx, the host-wide settings, the token in
+`~/.config/<owner>/<repo>/gh.env` with `chmod 600`, then `.sandbox/start.sh`.
+Point out that `start.sh` runs on their machine from the working tree, so
+even checking out an agent branch makes the next run use the agent's
+version: review `git diff
 origin/HEAD sandbox-<slug>/<branch> -- .sandbox` (the two-dot form, so the whole
 difference from the default branch; `git remote set-head origin --auto` if
 `origin/HEAD` isn't set) before checking out or merging, and the same for the

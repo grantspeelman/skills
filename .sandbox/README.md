@@ -325,6 +325,15 @@ allow. This kit allows:
 
 - `github.com`, `api.github.com`, `codeload.github.com` (port 443 only, so no
   SSH)
+- `http-intake.logs.us5.datadoghq.com` (port 443), where Claude Code sends its
+  telemetry logs. Allowing it lets that telemetry out; blocking it is
+  harmless, as Claude drops the logs (it may back off for a few minutes or
+  keep retrying, so `sbx policy log` can be noisy). To stop the traffic
+  instead, set `DISABLE_TELEMETRY=1` (or
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`) in `env` in
+  `~/.claude/settings.json` inside the sandbox; that's lost when the sandbox
+  is recreated. To make it last, add a `disableTelemetry` arg with
+  `env: DISABLE_TELEMETRY` to the kit (see the setup-sbx skill).
 
 Nothing else: the repo has no packages to fetch.
 

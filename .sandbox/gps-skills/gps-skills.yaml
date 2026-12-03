@@ -8,7 +8,8 @@
 # gps-skills.dockerfile beside this file), the hosts the repo reaches, git to
 # GitHub over HTTPS, dependency install and backing services on every start,
 # and notes for the agent. Agent and model-provider hosts come from the
-# agent's own kit, not from here. See ../README.md for how to use it.
+# agent's own kit, not from here, except Claude Code's telemetry host (see the
+# network policy below). See ../README.md for how to use it.
 #
 # Format: https://docs.docker.com/ai/sandboxes/customize/author/ and
 # https://github.com/docker/sandbox-kit-spec/blob/main/docs/spec/SPEC-v3.md
@@ -35,6 +36,9 @@ capabilities:
           - api.github.com:443
           # Source tarballs (gh, package managers fetching from GitHub).
           - codeload.github.com:443
+          # Claude Code's Datadog telemetry (unused by other agents). Allowing
+          # it sends that telemetry instead of logging repeated 403s.
+          - http-intake.logs.us5.datadoghq.com:443
 
   # Commit identity: sbx gives the agent user the host's git user.name and
   # user.email as global defaults, so nothing about the user is stored in the
