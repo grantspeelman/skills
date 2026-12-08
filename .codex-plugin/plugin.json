@@ -1,6 +1,6 @@
 {
   "name": "gps-skills",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "Grant Petersen-Speelman's preferred minimum set of agent skills",
   "skills": "./skills/"
 }

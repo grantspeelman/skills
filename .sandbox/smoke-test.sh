@@ -38,7 +38,7 @@ echo "# pager"
 pass "pager runs"
 git_pager="$(git var GIT_PAGER)" || fail "git var GIT_PAGER failed"
 # git runs its pager through the shell.
-[ "$(printf 'x\n' | sh -c "$git_pager")" = x ] || fail "git's pager ($git_pager) doesn't run"
+[ "$(printf 'x\n' | sh -c "$git_pager")" = x ] || fail "git's pager ($git_pager) doesn't run; check GIT_PAGER, PAGER and core.pager"
 pass "git's pager ($git_pager) runs"
 
 echo "# dependency setup"
