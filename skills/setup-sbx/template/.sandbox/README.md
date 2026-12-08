@@ -11,7 +11,7 @@ What's here:
 
 | Path | What it is |
 |---|---|
-| `.sandbox/__PROJECT__/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, dependency install and agent notes onto whichever agent you pick. |
+| `.sandbox/__PROJECT__/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, a pager, dependency install and agent notes onto whichever agent you pick. |
 | `.sandbox/start.sh` | Creates the sandbox the first time (kits, ports, token), attaches after that, and notices when the kits changed. Runs on your machine. |
 | `.sandbox/__PROJECT__-github/` | A second mixin with the GitHub credential, for agents that don't bring their own (see [step 5](#5-start-the-sandbox)). |
 | `.sandbox/__PROJECT__/files/setup.sh` | Runs on every sandbox start: installs dependencies when the lockfiles change and starts services. |
@@ -427,5 +427,9 @@ sbx kit validate ./.sandbox/__PROJECT__-github
 and the smoke test above, which checks the boundary when run inside a sandbox.
 
 ## Project toolchain
+
+Whatever the project, the overlay adds a `pager` command that runs the
+workload's `less`, since Debian's git runs `pager` and Docker's agent
+workloads have none.
 
 __PROJECT_TOOLCHAIN_DOCS__

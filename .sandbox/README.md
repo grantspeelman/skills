@@ -11,7 +11,7 @@ What's here:
 
 | Path | What it is |
 |---|---|
-| `.sandbox/gps-skills/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, dependency install and agent notes onto whichever agent you pick. |
+| `.sandbox/gps-skills/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, a pager, dependency install and agent notes onto whichever agent you pick. |
 | `.sandbox/start.sh` | Creates the sandbox the first time (kits, ports, token), attaches after that, and notices when the kits changed. Runs on your machine. |
 | `.sandbox/gps-skills-github/` | A second mixin with the GitHub credential, for agents that don't bring their own (see [step 5](#5-start-the-sandbox)). |
 | `.sandbox/gps-skills/files/setup.sh` | Runs on every sandbox start: installs dependencies when the lockfiles change and starts services. |
@@ -439,8 +439,13 @@ and the smoke test above, which checks the boundary when run inside a sandbox.
 
 ## Project toolchain
 
-The overlay (`.sandbox/gps-skills/gps-skills.dockerfile`) adds two pinned,
-SHA-256-checked static binaries on top of the agent's workload:
+Whatever the project, the overlay adds a `pager` command that runs the
+workload's `less`, since Debian's git runs `pager` and Docker's agent
+workloads have none.
+
+For this repo, the overlay (`.sandbox/gps-skills/gps-skills.dockerfile`) also
+adds two pinned, SHA-256-checked static binaries on top of the agent's
+workload:
 
 | Tool | Version | Why |
 |---|---|---|
