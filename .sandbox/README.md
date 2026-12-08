@@ -12,9 +12,9 @@ What's here:
 | Path | What it is |
 |---|---|
 | `.sandbox/gps-skills/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, dependency install and agent notes onto whichever agent you pick. |
-| `.sandbox/start.sh` | Creates the sandbox the first time (kits, ports, token), attaches after that, and notices when the kits changed. Runs on your machine. |
+| `.sandbox/start.sh` | Creates the sandbox the first time (kits, ports, token), attaches after that, and notices when the kits changed. Runs on your machine, and installs the repo's mise tools there too. |
 | `.sandbox/gps-skills-github/` | A second mixin with the GitHub credential, for agents that don't bring their own (see [step 5](#5-start-the-sandbox)). |
-| `.sandbox/gps-skills/files/setup.sh` | Runs on every sandbox start: installs dependencies when the lockfiles change and starts services. |
+| `.sandbox/gps-skills/files/setup.sh` | Runs on every sandbox start: installs the tools the repo's mise config pins, installs dependencies when the lockfiles change and starts services. |
 | `.sandbox/compose.yaml` | Backing services, run on the sandbox's own Docker Engine (if this repo has any). |
 | `.sandbox/smoke-test.sh` | Checks the environment works. |
 | `.github/workflows/sbx-ci.yml` | Builds the kit and runs the smoke test in plain Docker, and scans the history for secrets. It doesn't run the microVM: see [What CI checks](#what-ci-checks). |
@@ -219,6 +219,18 @@ sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
   sets it. `start.sh` doesn't check itself: the checked-out copy would be the
   one running the check.
 - It never changes host-wide sbx settings or policy (step 2 is yours).
+- **The repo's tools on your machine:** if the repo root has a mise config
+  (`mise.toml`, `.mise.toml`, `.config/mise.toml`, `mise/config.toml`,
+  `.mise/config.toml`, `.config/mise/config.toml` or `.tool-versions`),
+  `start.sh` trusts it and runs [`mise install`](https://mise.jdx.dev), so
+  the tools the sandbox uses are on your machine too. If `mise` is neither on
+  your PATH nor in `~/.local/bin`, it first downloads the pinned mise
+  (checksum-checked) into `~/.local/bin`, and warns if that isn't on your
+  PATH. A mise you already have is used whatever its version. If any of this
+  fails it warns and starts the sandbox anyway: the sandbox doesn't use
+  your machine's tools. Trusting the config lets mise run what it declares
+  (env, hooks, tasks) on your machine, one more reason to review `.sandbox/`
+  and the mise config on an agent branch before you check it out.
 
 #### Without the wrapper
 
@@ -334,6 +346,10 @@ allow. This kit allows:
   `~/.claude/settings.json` inside the sandbox; that's lost when the sandbox
   is recreated. To make it last, add a `disableTelemetry` arg with
   `env: DISABLE_TELEMETRY` to the kit (see the setup-sbx skill).
+- `release-assets.githubusercontent.com` (port 443), where `github.com`
+  redirects release downloads: `setup.sh`'s `mise install` fetches
+  ShellCheck and gitleaks from there. `mise.lock` holds the download URLs,
+  so mise needs no API or version lookups.
 
 Nothing else: the repo has no packages to fetch.
 
@@ -404,7 +420,9 @@ yet: `start.sh --reset` against real sbx, `start.sh` on macOS (bash 3.2),
 
 ## What CI checks
 
-`.github/workflows/sbx-ci.yml` builds the kit with Docker Buildx (which
+`.github/workflows/sbx-ci.yml` installs the repo's mise tools with
+`jdx/mise-action` (and checks with `mise lock --check` that `mise.lock`
+covers every platform), builds the kit with Docker Buildx (which
 validates the descriptor), copies its overlay onto Docker's published shell
 workload, runs `.sandbox/smoke-test.sh` in plain Docker, and scans the full
 history with gitleaks. **It doesn't exercise the microVM**: no network
@@ -424,15 +442,32 @@ and the smoke test above, which checks the boundary when run inside a sandbox.
 
 ## Project toolchain
 
-The overlay (`.sandbox/gps-skills/gps-skills.dockerfile`) adds two pinned,
-SHA-256-checked static binaries on top of the agent's workload:
+Tools the repo pins with [mise](https://mise.jdx.dev) live in its mise
+config (`mise.toml`) and `mise.lock`, which records each tool's download URL
+and checksum for every platform; mise checks each download against it. One
+set of pins serves the sandbox, your machine (`start.sh`) and CI. The kit's overlay carries only
+mise itself, pinned by version and checksum in the dockerfile and in
+`start.sh` (keep the two in step). sbx builds the kit without the rest of the
+repo, so the tools are installed when the sandbox starts: `setup.sh` runs
+`mise install` and links mise's shims into `~/.local/bin`, which Docker's
+agent workloads put first on PATH (a kit can't change PATH). The hosts the
+tools download from must be in the kit's network policy. To bump a tool,
+change its version in `mise.toml`, run `mise lock`, and commit both files;
+a running sandbox picks it up on its next start, or when you run `setup.sh`.
 
-| Tool | Version | Why |
-|---|---|---|
-| ShellCheck | 0.11.0 | Lints the skills' bash scripts; the smoke test runs it |
-| gitleaks | 8.30.1 | Scans commits for secrets before they're pushed; CI scans the full history too |
+This repo's `mise.toml` pins two tools (aqua backends), and the claude.ai
+cloud sessions' SessionStart hook (`.claude/hooks/session-start.sh`)
+installs the same ones:
+
+| Tool | Why |
+|---|---|
+| ShellCheck | Lints the skills' bash scripts; the smoke test and CI run it |
+| gitleaks | Scans commits for secrets before they're pushed; CI scans the full history too |
+
+Their versions are in [`mise.toml`](../mise.toml).
 
 Everything else (bash, git, gh, Python for scripts) comes from the agent's
-workload. To bump a pin, change the version and both checksums together,
-taken from the release's published checksums, and the version checks in
-`.sandbox/smoke-test.sh`. The CI workflow's gitleaks pin is separate.
+workload. The mise pin itself (version and per-platform checksums from the
+release's `SHASUMS256.txt`) is in `.sandbox/gps-skills/gps-skills.dockerfile`,
+`.sandbox/start.sh` and `.claude/hooks/session-start.sh`, and its version in
+the workflow; change them together.

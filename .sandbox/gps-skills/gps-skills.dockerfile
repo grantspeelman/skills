@@ -14,6 +14,9 @@
 #   • Install under /out/opt/<tool> or /out/usr/local, with symlinks in
 #     /out/usr/local/bin: a mixin can't change the workload's PATH.
 #   • One "why" comment per addition.
+#   • Tools the repo's mise config (mise.toml and mise.lock) can pin go
+#     there, not here: files/setup.sh installs them with the mise below on
+#     every start, so the repo, the host and CI share one set of pins.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS build
 ARG TARGETARCH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -25,47 +28,31 @@ RUN apt-get update \
 # services (startup hook), and the git credential helper.
 COPY --chmod=0755 files/ /out/usr/local/libexec/sbx-gps-skills/
 
-# ShellCheck: lints the skills' bash scripts (the smoke test runs it). Static
-# binary; checksums are the release assets' published SHA-256 digests.
-ARG SHELLCHECK_VERSION=0.11.0
-ENV SHELLCHECK_SHA256_AMD64=b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
-ENV SHELLCHECK_SHA256_ARM64=68a8133197a50beb8803f8d42f9908d1af1c5540d4bb05fdfca8c1fa47decefc
+# mise (https://mise.jdx.dev): files/setup.sh runs `mise install` on every
+# start, for the tools the repo's mise config pins, verified against its
+# mise.lock. The kit is built without the repo, so it carries only mise.
+# Static (musl) binary; checksums from the release's SHASUMS256.txt. The same
+# pin as ../start.sh (and .claude/hooks/session-start.sh where there is one).
+ARG MISE_VERSION=2026.12.5
+ENV MISE_SHA256_AMD64=a3c6367e05302bb28650da1937ea0c1f3aeef252a74bb1df84cb1c2bb670e1d8
+ENV MISE_SHA256_ARM64=9a3e30e5dbfe6a46fbba02e87d01a80b0ad0d078dfab5d35ced41373d0ca9388
 RUN set -eux; \
     case "${TARGETARCH}" in \
-      amd64) ARCH=x86_64;  SHA256="${SHELLCHECK_SHA256_AMD64}" ;; \
-      arm64) ARCH=aarch64; SHA256="${SHELLCHECK_SHA256_ARM64}" ;; \
+      amd64) ARCH=x64;   SHA256="${MISE_SHA256_AMD64}" ;; \
+      arm64) ARCH=arm64; SHA256="${MISE_SHA256_ARM64}" ;; \
       *) echo "Unsupported arch: ${TARGETARCH}"; exit 1 ;; \
     esac; \
     curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
-      "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.${ARCH}.tar.gz" \
-      -o /tmp/shellcheck.tar.gz; \
-    echo "${SHA256}  /tmp/shellcheck.tar.gz" | sha256sum -c -; \
-    mkdir -p /out/usr/local/bin; \
-    tar -xzf /tmp/shellcheck.tar.gz -C /tmp "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"; \
-    install -m755 "/tmp/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" /out/usr/local/bin/shellcheck; \
-    /out/usr/local/bin/shellcheck --version | grep -qx "version: ${SHELLCHECK_VERSION}"
+      "https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-${ARCH}-musl" \
+      -o /tmp/mise; \
+    echo "${SHA256}  /tmp/mise" | sha256sum -c -; \
+    install -D -m755 /tmp/mise /out/usr/local/bin/mise; \
+    test "$(/out/usr/local/bin/mise --version | cut -d' ' -f1)" = "${MISE_VERSION}"
 
-# gitleaks: scans commits for secrets before they're pushed. Static binary;
-# checksums from the release's gitleaks_<version>_checksums.txt.
-ARG GITLEAKS_VERSION=8.30.1
-ENV GITLEAKS_SHA256_AMD64=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-ENV GITLEAKS_SHA256_ARM64=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
-RUN set -eux; \
-    case "${TARGETARCH}" in \
-      amd64) ARCH=x64;   SHA256="${GITLEAKS_SHA256_AMD64}" ;; \
-      arm64) ARCH=arm64; SHA256="${GITLEAKS_SHA256_ARM64}" ;; \
-      *) echo "Unsupported arch: ${TARGETARCH}"; exit 1 ;; \
-    esac; \
-    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
-      "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${ARCH}.tar.gz" \
-      -o /tmp/gitleaks.tar.gz; \
-    echo "${SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -; \
-    mkdir -p /out/usr/local/bin; \
-    tar -xzf /tmp/gitleaks.tar.gz -C /out/usr/local/bin gitleaks; \
-    /out/usr/local/bin/gitleaks version | grep -qx "${GITLEAKS_VERSION}"
+# This repo's tools (ShellCheck, gitleaks) are pinned in ../../mise.toml.
 
-# Release tarballs carry the packer's uid; hand the tree to root, as a
-# root-run install would have left it.
+# Hand the tree to root (release tarballs carry the packer's uid), as a
+# root-run install would leave it.
 RUN chown -R 0:0 /out
 
 FROM scratch

@@ -37,3 +37,5 @@ codex plugin marketplace add grantspeelman/skills
 Then in Codex, open `/plugins`, choose the `gps-skills` marketplace and install `gps-skills`. Restart Codex and the skills show up under `/skills`, or call one with `$<name>`. To update later: `codex plugin marketplace upgrade gps-skills`.
 
 The sandbox setup that `setup-sbx` creates works with any agent sbx runs, Codex and Claude Code included. To work on this repo in one, see [`.sandbox/README.md`](.sandbox/README.md).
+
+This repo's own checks use ShellCheck and gitleaks, pinned in [`mise.toml`](mise.toml) and `mise.lock`: run `mise install` to get them (claude.ai cloud sessions, the sandbox and CI do it for you).

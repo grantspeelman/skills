@@ -16,6 +16,14 @@
 #
 # Runs on the host. It never changes host-wide sbx settings or policy.
 #
+# If the repo root has a mise config (mise.toml, .mise.toml,
+# .config/mise.toml, mise/config.toml, .mise/config.toml,
+# .config/mise/config.toml or .tool-versions), it also installs the repo's
+# tools on this machine with mise (https://mise.jdx.dev): it trusts the
+# repo's config and runs `mise install`. If mise is neither on PATH nor in
+# ~/.local/bin, it first downloads the pinned, checksum-verified mise there.
+# A failure there only warns: the sandbox doesn't use the host's tools.
+#
 # Environment:
 #   SBX_GH_ENV       token file (default ~/.config/grantspeelman/skills/gh.env), with a
 #                    GH_TOKEN=... line
@@ -37,6 +45,17 @@ publish_ports=()
 # Agents whose own kit already declares a github credential (checked
 # 2026-11-26): adding .sandbox/gps-skills-github as well would make two.
 own_github_agents=" copilot opencode docker-agent "
+
+# mise, for the repo's tools on the host: the same pin as the kit's
+# dockerfile (and .claude/hooks/session-start.sh where there is one).
+# Static (musl) binaries on Linux; checksums from the release's
+# SHASUMS256.txt.
+MISE_VERSION=2026.12.5
+MISE_SHA256_LINUX_X64=a3c6367e05302bb28650da1937ea0c1f3aeef252a74bb1df84cb1c2bb670e1d8
+MISE_SHA256_LINUX_ARM64=9a3e30e5dbfe6a46fbba02e87d01a80b0ad0d078dfab5d35ced41373d0ca9388
+MISE_SHA256_MACOS_X64=582f71aeba34add163cb8be19e62bc5400ce9cf41ce4b12bee6fec106ebba4e2
+MISE_SHA256_MACOS_ARM64=77e95271456565d59bd4139a1f8a685ff6edce658e65255c96c2c5d17db4ca03
+mise_configs="mise.toml .mise.toml .config/mise.toml mise/config.toml .mise/config.toml .config/mise/config.toml .tool-versions"
 
 die() { echo "start.sh: $*" >&2; exit 1; }
 say() { echo "start.sh: $*" >&2; }
@@ -60,7 +79,7 @@ agent_args=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --reset) reset=yes; shift ;;
-        -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         --) shift; agent_args=("$@"); break ;;
         -*) die "unknown option $1 (try --help)" ;;
         *)
@@ -112,6 +131,61 @@ kit_hash() {
 }
 
 exists() { sbx ls -q 2>/dev/null | grep -qx -- "$name"; }
+
+# The pinned mise into ~/.local/bin, checksum-verified.
+install_mise() {
+    local os arch sha asset dir tmp
+    case "$(uname -s)" in
+        Linux) os=linux ;;
+        Darwin) os=macos ;;
+        *) say "no mise build pinned for $(uname -s)"; return 1 ;;
+    esac
+    case "$(uname -m)" in
+        x86_64|amd64) arch=x64 ;;
+        aarch64|arm64) arch=arm64 ;;
+        *) say "no mise build pinned for $(uname -m)"; return 1 ;;
+    esac
+    case "$os-$arch" in
+        linux-x64) sha="$MISE_SHA256_LINUX_X64"; asset=linux-x64-musl ;;
+        linux-arm64) sha="$MISE_SHA256_LINUX_ARM64"; asset=linux-arm64-musl ;;
+        macos-x64) sha="$MISE_SHA256_MACOS_X64"; asset=macos-x64 ;;
+        macos-arm64) sha="$MISE_SHA256_MACOS_ARM64"; asset=macos-arm64 ;;
+    esac
+    dir="$HOME/.local/bin"
+    say "mise isn't on PATH; installing mise $MISE_VERSION into $dir"
+    tmp="$(mktemp "${TMPDIR:-/tmp}/mise.XXXXXX")" || return 1
+    if ! curl -fsSL --retry 3 --retry-delay 2 -o "$tmp" \
+            "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_VERSION-$asset"; then
+        rm -f "$tmp"; return 1
+    fi
+    if [ "$(sha256 < "$tmp" | cut -d' ' -f1)" != "$sha" ]; then
+        say "the mise download doesn't match its pinned checksum"
+        rm -f "$tmp"; return 1
+    fi
+    if ! { mkdir -p "$dir" && chmod 755 "$tmp" && mv "$tmp" "$dir/mise"; }; then
+        rm -f "$tmp"; return 1
+    fi
+}
+
+# The repo's mise tools on the host, if it has a mise config.
+setup_mise() {
+    local f found=no mise
+    for f in $mise_configs; do [ -f "$f" ] && found=yes; done
+    [ "$found" = yes ] || return 0
+    if ! mise="$(command -v mise)"; then
+        mise="$HOME/.local/bin/mise"
+        # A mise already there (an earlier run's, or the user's own) is used
+        # whatever its version; download only when it's missing or broken.
+        if ! "$mise" --version >/dev/null 2>&1; then
+            install_mise || return 1
+        fi
+        say "warning: $HOME/.local/bin isn't on your PATH; add it to use mise and the repo's tools"
+    fi
+    # This checkout's own config; mise won't apply its settings untrusted.
+    # The chosen mise's dir first on PATH, so the shims mise writes call it.
+    PATH="$(dirname "$mise"):$PATH" "$mise" trust --quiet &&
+        PATH="$(dirname "$mise"):$PATH" "$mise" install
+}
 
 check_token_file() {
     local how value
@@ -229,6 +303,8 @@ save_work() {
         confirm "Remove $name anyway?" || die "not removing $name"
     fi
 }
+
+setup_mise </dev/null >&2 || say "warning: couldn't install the repo's mise tools on this machine; carrying on (the sandbox doesn't need them)"
 
 if [ "$reset" = no ] && exists && [ -f "$hash_file" ] && [ "$(kit_hash)" != "$(cat "$hash_file")" ]; then
     say "the kits under .sandbox/ changed since $name was created; it still runs the old ones"

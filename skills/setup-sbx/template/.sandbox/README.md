@@ -12,9 +12,9 @@ What's here:
 | Path | What it is |
 |---|---|
 | `.sandbox/__PROJECT__/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, dependency install and agent notes onto whichever agent you pick. |
-| `.sandbox/start.sh` | Creates the sandbox the first time (kits, ports, token), attaches after that, and notices when the kits changed. Runs on your machine. |
+| `.sandbox/start.sh` | Creates the sandbox the first time (kits, ports, token), attaches after that, and notices when the kits changed. Runs on your machine, and installs the repo's mise tools there too. |
 | `.sandbox/__PROJECT__-github/` | A second mixin with the GitHub credential, for agents that don't bring their own (see [step 5](#5-start-the-sandbox)). |
-| `.sandbox/__PROJECT__/files/setup.sh` | Runs on every sandbox start: installs dependencies when the lockfiles change and starts services. |
+| `.sandbox/__PROJECT__/files/setup.sh` | Runs on every sandbox start: installs the tools the repo's mise config pins, installs dependencies when the lockfiles change and starts services. |
 | `.sandbox/compose.yaml` | Backing services, run on the sandbox's own Docker Engine (if this repo has any). |
 | `.sandbox/smoke-test.sh` | Checks the environment works. |
 | `.github/workflows/sbx-ci.yml` | Builds the kit and runs the smoke test in plain Docker, and scans the history for secrets. It doesn't run the microVM: see [What CI checks](#what-ci-checks). |
@@ -219,6 +219,18 @@ sbx exec __PROJECT__ bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
   sets it. `start.sh` doesn't check itself: the checked-out copy would be the
   one running the check.
 - It never changes host-wide sbx settings or policy (step 2 is yours).
+- **The repo's tools on your machine:** if the repo root has a mise config
+  (`mise.toml`, `.mise.toml`, `.config/mise.toml`, `mise/config.toml`,
+  `.mise/config.toml`, `.config/mise/config.toml` or `.tool-versions`),
+  `start.sh` trusts it and runs [`mise install`](https://mise.jdx.dev), so
+  the tools the sandbox uses are on your machine too. If `mise` is neither on
+  your PATH nor in `~/.local/bin`, it first downloads the pinned mise
+  (checksum-checked) into `~/.local/bin`, and warns if that isn't on your
+  PATH. A mise you already have is used whatever its version. If any of this
+  fails it warns and starts the sandbox anyway: the sandbox doesn't use
+  your machine's tools. Trusting the config lets mise run what it declares
+  (env, hooks, tasks) on your machine, one more reason to review `.sandbox/`
+  and the mise config on an agent branch before you check it out.
 
 #### Without the wrapper
 
@@ -393,7 +405,9 @@ yet: `start.sh --reset` against real sbx, `start.sh` on macOS (bash 3.2),
 
 ## What CI checks
 
-`.github/workflows/sbx-ci.yml` builds the kit with Docker Buildx (which
+`.github/workflows/sbx-ci.yml` installs the repo's mise tools with
+`jdx/mise-action` (and checks with `mise lock --check` that `mise.lock`
+covers every platform), builds the kit with Docker Buildx (which
 validates the descriptor), copies its overlay onto Docker's published shell
 workload, runs `.sandbox/smoke-test.sh` in plain Docker, and scans the full
 history with gitleaks. **It doesn't exercise the microVM**: no network
@@ -412,5 +426,18 @@ sbx kit validate ./.sandbox/__PROJECT__-github
 and the smoke test above, which checks the boundary when run inside a sandbox.
 
 ## Project toolchain
+
+Tools the repo pins with [mise](https://mise.jdx.dev) live in its mise
+config (`mise.toml`) and `mise.lock`, which records each tool's download URL
+and checksum for every platform; mise checks each download against it. One
+set of pins serves the sandbox, your machine (`start.sh`) and CI. The kit's overlay carries only
+mise itself, pinned by version and checksum in the dockerfile and in
+`start.sh` (keep the two in step). sbx builds the kit without the rest of the
+repo, so the tools are installed when the sandbox starts: `setup.sh` runs
+`mise install` and links mise's shims into `~/.local/bin`, which Docker's
+agent workloads put first on PATH (a kit can't change PATH). The hosts the
+tools download from must be in the kit's network policy. To bump a tool,
+change its version in `mise.toml`, run `mise lock`, and commit both files;
+a running sandbox picks it up on its next start, or when you run `setup.sh`.
 
 __PROJECT_TOOLCHAIN_DOCS__

@@ -41,6 +41,29 @@ if grep -q 'dependencies installed' /tmp/sbx-setup-again.log; then
 fi
 pass "setup.sh is idempotent"
 
+echo "# tools (mise)"
+has_mise_config=no
+for f in mise.toml .mise.toml .config/mise.toml mise/config.toml .mise/config.toml \
+        .config/mise/config.toml .tool-versions; do
+    [ -f "$f" ] && has_mise_config=yes
+done
+if [ "$has_mise_config" = yes ]; then
+    command -v mise >/dev/null 2>&1 || fail "mise isn't installed (the kit's dockerfile installs it)"
+    missing="$(mise ls --missing --no-header 2>&1)" || fail "mise ls failed: $missing"
+    [ -z "$missing" ] || fail "tools the mise config pins aren't installed: $missing"
+    pass "the mise config's tools are installed"
+    # setup.sh links mise's shims into ~/.local/bin, first on the workload's PATH.
+    shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
+    for s in "$shims"/*; do
+        [ -e "$s" ] || continue
+        [ "$(command -v "${s##*/}")" = "$HOME/.local/bin/${s##*/}" ] \
+            || fail "${s##*/} on PATH isn't mise's shim (setup.sh links it into ~/.local/bin)"
+    done
+    pass "the mise tools are on PATH"
+else
+    skip "mise tools (no mise config)"
+fi
+
 echo "# project"
 # __PROJECT_SMOKE_TESTS__
 

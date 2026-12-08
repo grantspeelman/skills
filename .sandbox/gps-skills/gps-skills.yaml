@@ -25,7 +25,9 @@ capabilities:
   # are the only hosts this kit opens, for the agent's steady state. Deny
   # beats allow, and a user's own deny rule beats these. Ports are stated so
   # that github.com can't be reached over SSH (22). The toolchain download
-  # in the dockerfile runs on the builder's network and needs no rule here.
+  # in the dockerfile runs on the builder's network and needs no rule here;
+  # setup.sh's `mise install` runs in the sandbox, so the hosts the repo's
+  # mise tools download from do.
   - type: com.docker.sandbox/network-policy@1
     config:
       runtime:
@@ -36,6 +38,11 @@ capabilities:
           - api.github.com:443
           # Source tarballs (gh, package managers fetching from GitHub).
           - codeload.github.com:443
+          # GitHub release downloads redirect here: setup.sh's `mise install`
+          # fetches ShellCheck and gitleaks from github.com, which sends it to
+          # this host (checked 2026-12-08). mise.lock holds the URLs, so mise
+          # needs no other host (no API or version lookups).
+          - release-assets.githubusercontent.com:443
           # Claude Code's Datadog telemetry (unused by other agents). Allowing
           # it sends that telemetry instead of logging repeated 403s.
           - http-intake.logs.us5.datadoghq.com:443
@@ -62,12 +69,13 @@ capabilities:
           description: Send GitHub git traffic over HTTPS
       startup:
         # Every start, alongside the agent (it doesn't wait for this), as
-        # the agent user. The script is idempotent and keyed on lockfile
-        # hashes, so a start with nothing changed costs a few seconds. Its
+        # the agent user. The script is idempotent (`mise install` skips
+        # installed tools, dependencies are keyed on lockfile hashes), so a
+        # start with nothing changed costs a few seconds. Its
         # output is in /var/log/sbx-kit-startup.log.
         - command: /usr/local/libexec/sbx-gps-skills/setup.sh
           env: [WORKSPACE_DIR]
-          description: Install dependencies and start services
+          description: Install tools and dependencies, and start services
 
   # Notes for whichever agent runs, added to its AGENTS.md / CLAUDE.md index.
   # Only @1: the spec library refuses a kit selecting both @1 and @2.
@@ -86,7 +94,8 @@ capabilities:
         - git reaches GitHub over HTTPS only. SSH remotes are rewritten to HTTPS
           and there is no SSH agent. Authentication is proxy-managed: never
           print, copy or ask for a token, and don't run `gh auth login`.
-        - Dependencies are installed, and backing services started, by
+        - The repo's tools (from its mise config, if it has one) and
+          dependencies are installed, and backing services started, by
           `/usr/local/libexec/sbx-gps-skills/setup.sh` on every start. It runs
           alongside you, so if something is missing right after start, wait for
           it or run it yourself (it's safe to re-run). Its log is
@@ -94,4 +103,4 @@ capabilities:
         - `.sandbox/smoke-test.sh` checks the environment works.
         - This repo is skills (Markdown and bash); it has no dev servers or
           services. Lint scripts with `shellcheck`, and run `gitleaks git` before
-          pushing.
+          pushing. Both are pinned in `mise.toml` and `mise.lock`.

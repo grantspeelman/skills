@@ -3,9 +3,15 @@
 # (see .github/workflows/sbx-ci.yml), so claude.ai cloud sessions can run
 #   bash -n + shellcheck --severity=warning on .sandbox's scripts, and
 #   gitleaks git --redact --no-banner --verbose .
+# The tools and their checksums are pinned in mise.toml and mise.lock;
+# this installs the pinned mise (https://mise.jdx.dev) into /usr/local/bin,
+# runs `mise install` from the project, and puts mise's shims first on PATH
+# for the session's commands, through $CLAUDE_ENV_FILE. A shim runs the
+# version the config in the current directory pins.
 # Docker builds and the smoke test need Docker and are out of scope.
-# Idempotent: each tool is skipped once the pinned version is on PATH.
-# Progress goes to stderr so stdout (hook context) stays empty.
+# Idempotent: mise is downloaded only when the pinned version is missing, and
+# `mise install` skips tools already installed. Progress goes to stderr so
+# stdout (hook context) stays empty.
 set -euo pipefail
 
 # Local sessions have their own toolchain; only set up cloud ones.
@@ -13,57 +19,63 @@ if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then exit 0; fi
 
 exec 1>&2
 
-# Same pins and checksums as .sandbox/gps-skills/gps-skills.dockerfile, so the
-# cloud session lints and scans like the kit and CI.
-SHELLCHECK_VERSION=0.11.0
-SHELLCHECK_SHA256_AMD64=b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
-SHELLCHECK_SHA256_ARM64=68a8133197a50beb8803f8d42f9908d1af1c5540d4bb05fdfca8c1fa47decefc
-GITLEAKS_VERSION=8.30.1
-GITLEAKS_SHA256_AMD64=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-GITLEAKS_SHA256_ARM64=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
+# mise itself: the same pin as .sandbox/start.sh and
+# .sandbox/gps-skills/gps-skills.dockerfile (and the setup-sbx template's
+# copies). The static (musl) Linux binaries; checksums from the release's
+# SHASUMS256.txt.
+MISE_VERSION=2026.12.5
+MISE_SHA256_LINUX_X64=a3c6367e05302bb28650da1937ea0c1f3aeef252a74bb1df84cb1c2bb670e1d8
+MISE_SHA256_LINUX_ARM64=9a3e30e5dbfe6a46fbba02e87d01a80b0ad0d078dfab5d35ced41373d0ca9388
 
 log() { echo "session-start: $*"; }
 
 case "$(uname -m)" in
-    x86_64 | amd64)
-        SC_ARCH=x86_64; SC_SHA256="$SHELLCHECK_SHA256_AMD64"
-        GL_ARCH=x64; GL_SHA256="$GITLEAKS_SHA256_AMD64" ;;
-    aarch64 | arm64)
-        SC_ARCH=aarch64; SC_SHA256="$SHELLCHECK_SHA256_ARM64"
-        GL_ARCH=arm64; GL_SHA256="$GITLEAKS_SHA256_ARM64" ;;
+    x86_64 | amd64) ARCH=x64; SHA256="$MISE_SHA256_LINUX_X64" ;;
+    aarch64 | arm64) ARCH=arm64; SHA256="$MISE_SHA256_LINUX_ARM64" ;;
     *) log "unsupported arch $(uname -m); skipping tool install"; exit 0 ;;
 esac
 
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-
-# Retries ride out flaky proxy connections; TLS is verified as usual.
-fetch() { curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -o "$2" "$1"; }
-
-# apt's shellcheck is older than the kit's; use the pinned static binary.
-if shellcheck --version 2>/dev/null | grep -qx "version: ${SHELLCHECK_VERSION}"; then
-    log "shellcheck ${SHELLCHECK_VERSION} already installed"
+mise=/usr/local/bin/mise
+# `mise --version` prints "<version> <platform> (<date>)".
+installed() { [ "$("$mise" --version 2>/dev/null | cut -d' ' -f1)" = "$MISE_VERSION" ]; }
+if installed; then
+    log "mise ${MISE_VERSION} already installed"
 else
-    log "installing shellcheck ${SHELLCHECK_VERSION}"
-    fetch "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.${SC_ARCH}.tar.gz" \
-        "$tmp/shellcheck.tar.gz"
-    echo "${SC_SHA256}  $tmp/shellcheck.tar.gz" | sha256sum -c -
-    tar -xzf "$tmp/shellcheck.tar.gz" -C "$tmp" "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
-    install -m755 "$tmp/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
-    hash -r
-    shellcheck --version | grep -qx "version: ${SHELLCHECK_VERSION}"
+    log "installing mise ${MISE_VERSION}"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    # Retries ride out flaky proxy connections; TLS is verified as usual.
+    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -o "$tmp/mise" \
+        "https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-${ARCH}-musl"
+    echo "${SHA256}  $tmp/mise" | sha256sum -c -
+    install -m755 "$tmp/mise" "$mise"
+    installed
 fi
 
-# gitleaks: the CI secret scan over the full history.
-if gitleaks version 2>/dev/null | grep -qx "${GITLEAKS_VERSION}"; then
-    log "gitleaks ${GITLEAKS_VERSION} already installed"
+cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+# The checkout is the repo's own; trusting it lets mise read its settings.
+"$mise" trust --quiet
+# mise retries each download itself; this also rides out a longer outage.
+# The pinned mise's dir first on PATH, so the shims it writes call it and
+# not another mise the image may have.
+export PATH="${mise%/*}:$PATH"
+for attempt in 1 2 3; do
+    if "$mise" install; then break; fi
+    [ "$attempt" -lt 3 ] || { log "mise install failed"; exit 1; }
+    log "mise install failed; retrying"
+    sleep 5
+done
+
+shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
+[ -d "$shims" ] || { log "no mise shims at $shims"; exit 1; }
+PATH="$shims:$PATH" shellcheck --version >/dev/null
+PATH="$shims:$PATH" gitleaks version >/dev/null
+
+# Claude Code sources this file before each Bash command.
+if [ -z "${CLAUDE_ENV_FILE:-}" ]; then
+    log "CLAUDE_ENV_FILE unset; add $shims to PATH yourself"
 else
-    log "installing gitleaks ${GITLEAKS_VERSION}"
-    fetch "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${GL_ARCH}.tar.gz" \
-        "$tmp/gitleaks.tar.gz"
-    echo "${GL_SHA256}  $tmp/gitleaks.tar.gz" | sha256sum -c -
-    tar -xzf "$tmp/gitleaks.tar.gz" -C "$tmp" gitleaks
-    install -m755 "$tmp/gitleaks" /usr/local/bin/gitleaks
-    hash -r
-    gitleaks version | grep -qx "${GITLEAKS_VERSION}"
+    line="export PATH=\"$shims:\$PATH\""
+    grep -qxF "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >> "$CLAUDE_ENV_FILE"
 fi
+log "shellcheck and gitleaks ready (mise shims first on PATH)"

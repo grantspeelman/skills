@@ -7,14 +7,20 @@
 # source kit and this load path has no kit builder configured"). So it doesn't
 # exercise the microVM, the network policy or the credential proxy;
 # .sandbox/README.md says how to check those on your own machine. It checks:
+#   • mise.lock, with `mise lock --check`: every platform it locks has a URL
+#     and checksum for every tool the mise config pins;
 #   • the scripts (start.sh, the smoke test, the kit's), with bash -n and
 #     ShellCheck;
 #   • both descriptors (the main kit and the GitHub credential kit), by
 #     building them with Docker Buildx and the docker/sandbox-kit:3 frontend,
 #     which validates them;
 #   • the toolchain and scripts, by copying the kit's overlay onto Docker's
-#     published shell workload and running the smoke test in plain Docker;
-#   • the full history for secrets, with a pinned and checksummed gitleaks.
+#     published shell workload and running the smoke test in plain Docker
+#     (its setup.sh run installs the repo's mise tools there);
+#   • the full history for secrets, with gitleaks from the repo's mise config.
+# Tools come from the repo's mise config (mise.toml and mise.lock), installed
+# with mise (set up by jdx/mise-action), the same mise as .sandbox/start.sh
+# and the kit.
 name: sbx
 
 on:
@@ -34,8 +40,6 @@ jobs:
       # Docker's v3 shell workload (Debian 13, the agent user, git, gh, curl),
       # standing in for whichever agent workload you run. Pinned by digest.
       WORKLOAD: docker.io/sbx/shell:1.0.0@sha256:897303c25b0eef2a4464a99efccb1d65bb3083d7180041c045aadeaa5022f0b2
-      GITLEAKS_VERSION: 8.30.1
-      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,10 +47,34 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Installs mise and puts its shims first on PATH for the steps below;
+      # the tools are installed two steps down, after the lockfile check.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          # The same mise pin as .sandbox/start.sh and the kit's dockerfile.
+          # The action checks the download against the release's signed
+          # checksums.
+          version: 2026.12.5
+          # Tools are small and the lockfile is checked on every download; a
+          # restored cache would be trusted as is.
+          cache: false
+          install: false
+
+      # Before installing, so a stale or incomplete lockfile fails with
+      # mise's list of what's missing.
+      - name: Check mise.lock is complete
+        if: hashFiles('mise.lock') != ''
+        run: mise lock --check
+
+      - name: Install the repo's mise tools
+        run: |
+          if [ -f mise.lock ]; then mise install --locked; else mise install; fi
+
       - name: Check scripts
         run: |
           for f in .sandbox/start.sh .sandbox/smoke-test.sh "$KIT"/files/*; do bash -n "$f"; done
-          # ShellCheck comes with GitHub's Ubuntu runners.
+          # ShellCheck from the repo's mise config if it pins one, else the
+          # one GitHub's Ubuntu runners come with.
           shellcheck --severity=warning .sandbox/start.sh .sandbox/smoke-test.sh "$KIT"/files/*
 
       - name: Validate compose file
@@ -77,14 +105,19 @@ jobs:
       - name: Smoke test
         run: |
           # The runner's uid, so the checkout is writable and git trusts it.
+          # With HOME=/tmp, ~/.local/bin (where setup.sh links mise's shims)
+          # isn't the workload's /home/agent/.local/bin, so put it first on
+          # PATH as the workload does.
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e WORKSPACE_DIR=/workspace -v "$PWD:/workspace" -w /workspace \
-            --entrypoint bash sbx-test:ci .sandbox/smoke-test.sh
+            --entrypoint bash sbx-test:ci \
+            -c 'PATH="$HOME/.local/bin:$PATH" exec .sandbox/smoke-test.sh'
 
       - name: Secret scan (full history)
+        # gitleaks as the repo's mise config pins it (the mise steps above).
         run: |
-          curl -fsSL --retry 5 -o /tmp/gitleaks.tar.gz \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
-          /tmp/gitleaks git --redact --no-banner --verbose .
+          if ! command -v gitleaks >/dev/null; then
+            echo "::error::pin aqua:gitleaks/gitleaks in the repo's mise config (see .sandbox/README.md)"
+            exit 1
+          fi
+          gitleaks git --redact --no-banner --verbose .
