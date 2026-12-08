@@ -44,7 +44,7 @@ DENYLIST=(
     "this repository's readme"
     "this plugin's readme"
     "the plugin's readme"
-    "in the \`?gps-skills\`? (repo|repository)"
+    "in the \`?gps-skills\`? (repo|repository)([^'a-z]|$)"
     'docs/setting-up'
 )
 
@@ -353,7 +353,7 @@ while IFS= read -r -d '' f; do
     while IFS=$'\t' read -r kind line t; do
         case "$kind" in
             L) check_link "$f" "$line" "$t" ;;
-            G) problem "$f" "$line" "links to $t, a file in this repo on GitHub, which drifts from the installed skill; ship it in the skill and link to it relatively" ;;
+            G) problem "$f" "$line" "links to $t, a path in this repo on GitHub, which drifts from the installed skill; ship it in the skill and link to it relatively" ;;
             P) problem "$f" "$line" "mentions \"$t\", which isn't installed with the skill" ;;
         esac
     done <<< "$REPLY"

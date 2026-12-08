@@ -96,6 +96,7 @@ Run /plugin marketplace add grantspeelman/skills, or see https://github.com/gran
 [the repo](https://github.com/grantspeelman/skills), [issues](https://github.com/grantspeelman/skills/issues).
 A query: [q](references/b.md?plain=1). Encoded anchor: [enc](references/b.md#part%2Dtwo).
 Headings: [linked](#linked-heading), [indented](#indented), [closed](#closed).
+Report bugs in the gps-skills repo's issues: https://github.com/grantspeelman/skills/issues/new
 [TODO]: fix this later
 
 [^1]: A footnote, not a link: missing.md
@@ -331,7 +332,7 @@ report "a failing awk stops the check with exit 2" "$ok" "exit $got: $output"
 # 2 with message $4.
 expect_fail() {
     local got=0 output ok=0
-    output="$(PATH="$2:$PATH" GITHUB_ACTIONS='' "$checker" "$3" 2>&1)" || got=$?
+    output="$(PATH="${2:+$2:}$PATH" GITHUB_ACTIONS='' "$checker" "$3" 2>&1)" || got=$?
     if [ "$got" = 2 ] && grep -qF -- "$4" <<< "$output"; then ok=1; fi
     report "$1" "$ok" "exit $got: $output"
 }
