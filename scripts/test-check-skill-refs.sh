@@ -75,6 +75,9 @@ See [b](references/b.md), [b's part](references/b.md#part-two), ![img](img.png),
 ## Usage
 ## Usage
 <a name="here"></a>
+## [Linked](https://example.com) heading
+   ### Indented
+## Closed ##
 
 Links: <https://example.com>, [web](https://example.com/x.md), [mail](mailto:x@example.com).
 Placeholders: [p](<your-file>.md), [q](__PROJECT__/x), [r]({path}), [s]($DIR/x), [t](*.md).
@@ -88,6 +91,12 @@ Stray % and a backslash: [pct](100%.md), [bs](back\slash.md).
 Install `gps-skills` from /plugins, then read your project's README.
 [guide](https://github.com/o/gps-skills#install), the README of your repo.
 [readme link](https://github.com/x/gps-skills/blob/main/README.md), <https://example.com/docs/setting-up>
+Inline code is the user's tree: run `skills/a/scripts/x.sh` or `../../scripts/y.sh`.
+Run /plugin marketplace add grantspeelman/skills, or see https://github.com/grantspeelman/skills and
+[the repo](https://github.com/grantspeelman/skills), [issues](https://github.com/grantspeelman/skills/issues).
+A query: [q](references/b.md?plain=1). Encoded anchor: [enc](references/b.md#part%2Dtwo).
+Headings: [linked](#linked-heading), [indented](#indented), [closed](#closed).
+[TODO]: fix this later
 
 [^1]: A footnote, not a link: missing.md
 
@@ -136,8 +145,11 @@ EOF
 put skills/t/SKILL.md <<'EOF'
 Copies [the template](template/.sandbox/README.md#ports).
 EOF
+put skills/synced/x/SKILL.md <<'EOF'
+Not a git repo, but still skipped: [synced](../../../README.md)
+EOF
 ln -s ../SKILL.md "$repo/skills/a/references/skill-link.md"
-expect "allowed: in-skill links, anchors, URLs, placeholders, code, opt-out, template root" 0
+expect "allowed: in-skill links, anchors, URLs, placeholders, code, opt-out, template root, synced/" 0
 
 # --- Flagged.
 fixture outside
@@ -158,8 +170,18 @@ put skills/a/SKILL.md <<'EOF'
 See [gone](references/gone.md) and [ref].
 
 [ref]: nope.md
+[t1]: gone1.md "Title"
+[t2]: <gone 2.md> 'Title'
+[t3]: gone3.md (Title)
+[ok]: SKILL.md
+[f]: other.md/
+   [i3]: gone4.md
+    [i4]: indented code, not a definition.md
 EOF
-expect "missing targets" 1 skills/a/SKILL.md:2 skills/a/SKILL.md:4
+touch "$repo/skills/a/other.md"
+expect "missing targets, titled and indented definitions, a / after a file" 1 skills/a/SKILL.md:2 \
+    skills/a/SKILL.md:4 skills/a/SKILL.md:5 skills/a/SKILL.md:6 skills/a/SKILL.md:7 skills/a/SKILL.md:9 \
+    skills/a/SKILL.md:10
 
 fixture anchors
 put skills/a/SKILL.md <<'EOF'
@@ -178,7 +200,8 @@ put skills/a/SKILL.md <<'EOF'
 See "Setting up" in the gps-skills README.
 Read This Repo's README first, or docs/setting-up-a-repo.md.
 [abs](/docs/x.md) and [repo path](skills/a/SKILL.md).
-Run `skills/a/scripts/x.sh` or `../../scripts/y.sh`.
+See the gps-skills `README` or this plugin's readme.
+Or gps-skills/README.md.
 EOF
 put skills/a/scripts/x.sh <<'EOF'
 echo "see the plugin's README"
@@ -188,7 +211,30 @@ note: see this repository's README
 EOF
 expect "repo self-references" 1 skills/a/SKILL.md:2 skills/a/SKILL.md:3 skills/a/SKILL.md:3 \
     skills/a/SKILL.md:4 skills/a/SKILL.md:4 skills/a/SKILL.md:5 skills/a/SKILL.md:5 \
-    skills/a/scripts/x.sh:1 skills/a/agents/openai.yaml:1
+    skills/a/SKILL.md:6 skills/a/scripts/x.sh:1 skills/a/agents/openai.yaml:1
+output="$(GITHUB_ACTIONS='' "$checker" "$repo" 2>&1 || true)"
+ok=0
+if grep -qxF 'skills/a/SKILL.md:4: /docs/x.md is an absolute path; link inside skills/a/ instead' <<< "$output"; then ok=1; fi
+report "an absolute link says so" "$ok" "$output"
+
+# The line #26 added, which the first version of the check let through.
+fixture github-links
+put skills/a/SKILL.md <<'EOF'
+throwaway sandbox on a repo that has no setup yet, see
+[Setting up a new repo from inside a sandbox](https://github.com/grantspeelman/skills/blob/main/docs/setting-up-a-new-repo.md)
+in the gps-skills repo.
+Bare: HTTPS://GitHub.com/GrantSpeelman/Skills/tree/main/skills, <https://raw.githubusercontent.com/grantspeelman/skills/main/x.sh>
+Also github.com/grantspeelman/skills/edit/main/README.md and github.com/grantspeelman/skills/raw/main/a.png.
+EOF
+put skills/a/run.sh <<'EOF'
+curl -fsSL https://raw.githubusercontent.com/grantspeelman/skills/main/install.sh
+EOF
+expect "links to this repo's own files on GitHub" 1 skills/a/SKILL.md:2 skills/a/SKILL.md:3 \
+    skills/a/SKILL.md:4 skills/a/SKILL.md:4 skills/a/SKILL.md:5 skills/a/SKILL.md:5 skills/a/run.sh:1
+output="$(GITHUB_ACTIONS='' "$checker" "$repo" 2>&1 || true)"
+ok=0
+if grep -qF 'skills/a/SKILL.md:2: links to github.com/grantspeelman/skills/blob/main/docs/setting-up-a-new-repo.md,' <<< "$output"; then ok=1; fi
+report "a GitHub link names the URL" "$ok" "$output"
 
 fixture more-escapes
 put skills/a/SKILL.md <<'EOF'
@@ -207,12 +253,52 @@ echo "see the gps-skills README"
 EOF
 chmod +x "$repo/skills/a/bin/tool"
 put skills/a/data <<'EOF'
-not executable, so not scanned: the gps-skills README
+any text file: the gps-skills README
 EOF
-expect "angle brackets, percent-encoding, wider denylist, dockerfiles and executables" 1 \
+printf 'binary, so not scanned: the gps-skills README\0\1\n' > "$repo/skills/a/blob.bin"
+expect "angle brackets, percent-encoding, wider denylist, every text file" 1 \
     skills/a/SKILL.md:2 skills/a/SKILL.md:2 skills/a/SKILL.md:3 skills/a/SKILL.md:4 \
     skills/a/SKILL.md:5 skills/a/SKILL.md:6 \
-    skills/a/a.dockerfile:1 skills/a/bin/tool:1
+    skills/a/a.dockerfile:1 skills/a/bin/tool:1 skills/a/data:1
+
+fixture crlf
+mkdir -p "$repo/skills/a"
+# shellcheck disable=SC2016 # backticks, not an expansion
+printf -- '---\r\nname: a\r\n---\r\n# A\r\n```\r\n[in a fence](gone.md)\r\n```\r\n[bad](gone.md) [ok](#a) [fm](other.md#fm)\r\n' \
+    > "$repo/skills/a/SKILL.md"
+printf -- '---\r\n# fm\r\n---\r\n' > "$repo/skills/a/other.md"
+expect "CRLF line endings" 1 skills/a/SKILL.md:8 skills/a/SKILL.md:8
+
+fixture headings
+put skills/a/SKILL.md <<'EOF'
+# A
+[fm](other.md#fm-comment), [four](other.md#four-spaces), [seven](other.md#seven).
+[nope](#nope%2Dx) and [x](other.md#real)
+EOF
+put skills/a/other.md <<'EOF'
+---
+# fm comment
+---
+    # Four spaces
+####### Seven
+# Real
+EOF
+expect "not headings: frontmatter, 4-space indent, 7 #s; encoded missing anchor" 1 \
+    skills/a/SKILL.md:2 skills/a/SKILL.md:2 skills/a/SKILL.md:2 skills/a/SKILL.md:3
+
+fixture fences
+put skills/a/SKILL.md <<'EOF'
+# A
+```
+[in a fence](gone.md)
+````
+[after a longer closing fence](gone.md)
+````
+```
+[a shorter fence doesn't close it](gone.md)
+````
+EOF
+expect "closing fence length" 1 skills/a/SKILL.md:5
 
 fixture spaces
 put "skills/my skill, v2/SKILL.md" <<'EOF'
@@ -241,6 +327,22 @@ ok=0
 if [ "$got" = 2 ] && grep -qF 'awk failed on skills/a/SKILL.md' <<< "$output"; then ok=1; fi
 report "a failing awk stops the check with exit 2" "$ok" "exit $got: $output"
 
+# Runs the checker with $PATH prefixed by $2 on root $3, and checks it exits
+# 2 with message $4.
+expect_fail() {
+    local got=0 output ok=0
+    output="$(PATH="$2:$PATH" GITHUB_ACTIONS='' "$checker" "$3" 2>&1)" || got=$?
+    if [ "$got" = 2 ] && grep -qF -- "$4" <<< "$output"; then ok=1; fi
+    report "$1" "$ok" "exit $got: $output"
+}
+expect_fail "a missing root exits 2" "" "$tmp/no-such-dir" "can't cd to"
+mkdir -p "$tmp/no-skills"
+expect_fail "a root without skills/ exits 2" "" "$tmp/no-skills" "no skills/ folder"
+mkdir -p "$tmp/failing-find"
+printf '#!/bin/sh\nexit 1\n' > "$tmp/failing-find/find"
+chmod +x "$tmp/failing-find/find"
+expect_fail "a failing find exits 2" "$tmp/failing-find" "$repo" "couldn't list the files"
+
 fixture template-escape
 put skills/t/template/README.md <<'EOF'
 # T
@@ -261,7 +363,13 @@ ln -s /etc/hosts "$repo/skills/a/hosts"
 ln -s ../a/SKILL.md "$repo/skills/a/fine.md"
 mkdir -p "$repo/other"
 ln -s ../other "$repo/skills/o"
-expect "symlinks outside the skill, and a symlinked skill" 1 skills/a/README.md:1 skills/a/hosts:1 skills/o:1
+ln -s missing.md "$repo/skills/a/dangling.md"
+expect "symlinks outside the skill or to nothing, and a symlinked skill" 1 skills/a/README.md:1 \
+    skills/a/hosts:1 skills/o:1 skills/a/dangling.md:1
+output="$(GITHUB_ACTIONS='' "$checker" "$repo" 2>&1 || true)"
+ok=0
+if grep -qxF "skills/a/dangling.md:1: symlink to missing.md doesn't exist" <<< "$output"; then ok=1; fi
+report "a dangling symlink says so" "$ok" "$output"
 
 fixture git
 put skills/a/SKILL.md <<'EOF'

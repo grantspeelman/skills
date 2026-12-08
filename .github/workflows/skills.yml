@@ -4,7 +4,8 @@
 #   • the repo's own scripts (scripts/), with the same pinned ShellCheck as
 #     the sandbox kit;
 #   • the reference checker, with its tests;
-#   • every skill's links, anchors, symlinks and repo self-references, with
+#   • every skill's links, anchors, symlinks and repo self-references (in
+#     prose or as links to this repo's files on GitHub), with
 #     scripts/check-skill-refs.sh, which annotates any problem on the PR.
 # The sandbox kit's smoke test (run by sbx-ci.yml) runs the same checks.
 name: skills

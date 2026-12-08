@@ -3,41 +3,59 @@
 # skills/ ships with the plugin, so a link to the repo's README, docs/ or
 # another skill breaks once installed. For each skills/<name>/ it flags:
 #   - Markdown links, images, [x]: t definitions and src=/href= that leave
-#     the skill, start with / or skills/, don't exist, or name a missing
-#     #anchor (GitHub's heading slugs, <a name>, id);
-#   - inline code starting with skills/, or with a ../ that leaves the skill;
-#   - symlinks that point outside their skill (or, for a skill, outside skills/);
-#   - lines matching DENYLIST, in Markdown, YAML, shell, dockerfiles and other
-#     executables. It's a short list of known phrases, not a general guard.
+#     the skill, start with / or skills/, don't exist, end in / on a file, or
+#     name a missing #anchor (GitHub's heading slugs, <a name>, id);
+#   - links or bare URLs to this repo's own files on GitHub (REPO_SLUG's
+#     blob/, tree/, raw/, edit/ or raw.githubusercontent.com), which drift
+#     from the installed skill; the repo's home page is fine;
+#   - symlinks that point outside their skill (or, for a skill, outside
+#     skills/), or at nothing;
+#   - lines matching DENYLIST, in Markdown and every other text file (grep -I
+#     decides what's text). It's a short list of known phrases, not a general
+#     guard.
 # A skill's template/ folder is rendered into a user's repo, so it's its own
-# root. Skipped: URLs, fenced code, placeholders (<...>, __PROJECT, {, $, *),
-# and lines with skill-refs: ignore (in Markdown, <!-- skill-refs: ignore -->).
+# root. Skipped: other URLs, fenced code, placeholders (<...>, __PROJECT, {,
+# $, *), and lines with skill-refs: ignore (in Markdown,
+# <!-- skill-refs: ignore -->). Inline code isn't checked for paths: it
+# usually names something in the user's working directory, not the skill.
 #
 # Limitations: a link must fit on one line, and its target can't contain ( or
 # ); only # headings make anchors; fences inside blockquotes aren't
-# recognised; mawk (Ubuntu's default awk, so CI's) drops non-ASCII letters
-# from heading slugs, so anchors to such headings may be wrongly flagged; a
-# denylisted phrase that wraps onto the next line isn't caught.
+# recognised; mawk (Ubuntu's default awk, so CI's), or a non-UTF-8 locale,
+# drops non-ASCII letters from heading slugs, so anchors to such headings may
+# be wrongly flagged; a denylisted phrase that wraps onto the next line isn't
+# caught.
 #
 # Usage: scripts/check-skill-refs.sh [repo-root]
-# Prints path:line: reason per problem and exits 1 if there are any (2 if the
-# check itself fails). With GITHUB_ACTIONS=true it also prints ::error lines.
-set -euo pipefail
+# Prints path:line: reason per problem and exits 1 if there are any, or 2 if
+# the check itself fails (no such root, no skills/ folder, a failing git,
+# find or awk). With GITHUB_ACTIONS=true it also prints ::error lines.
+set -eEuo pipefail
+trap 'exit 2' ERR
+
+# This repo on GitHub (owner/name), for the rule on links to its own files.
+# A fork changes this.
+REPO_SLUG=grantspeelman/skills
 
 # Extended regexes, matched against the lowercased line with URLs removed.
 DENYLIST=(
-    "\`?gps-skills\`?('s?)?( (repo|repository|plugin)('s)?)? readme"
+    "\`?gps-skills\`?('s?)?( (repo|repository|plugin)('s)?)?[ /]\`?readme"
     "this repo's readme"
     "this repository's readme"
+    "this plugin's readme"
     "the plugin's readme"
+    "in the \`?gps-skills\`? (repo|repository)"
     'docs/setting-up'
 )
 
 # Prints a tab-separated record per finding in the file: L (link target),
-# C (inline code path), P (denylisted text). With mode=anchors it prints the
-# file's anchors instead, one per line.
+# G (link to this repo's files on GitHub), P (denylisted text). With
+# mode=anchors it prints the file's anchors instead, one per line.
 read -r -d '' SCAN_AWK <<'AWK' || true
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+# s without its leading spaces if there are at most 3 (mawk mishandles
+# / ? ? ?/), else "" so that it won't match a heading or definition.
+function unindent(s) { match(s, /^ */); return RLENGTH <= 3 ? substr(s, RLENGTH + 1) : "" }
 function out(kind, t) { printf "%s\t%d\t%s\n", kind, NR, t }
 # URLs and placeholders aren't paths in the skill.
 function skippable(t) {
@@ -53,11 +71,21 @@ function link(t) {
         sub(/[ \t].*/, "", t)
     if (t != "" && !skippable(t)) out("L", t)
 }
-function code(t) {
-    t = trim(t); sub(/[ \t].*/, "", t)
-    if ((t ~ /^skills\// || t ~ /^\.\.\//) && !skippable(t)) out("C", t)
+# [label]: target, where the target ends the line or is followed by a title,
+# so prose like [TODO]: fix this later isn't taken for one.
+function definition(t,   rest) {
+    if (match(t, /^<[^<>]*>/) || match(t, /^[^ \t]+/)) {
+        rest = trim(substr(t, RLENGTH + 1))
+        if (rest == "" || rest ~ /^("[^"]*"|'[^']*'|\([^)]*\))$/) link(substr(t, 1, RLENGTH))
+    }
 }
 function deny(   i, s, l) {
+    # Links to this repo's own files on GitHub, before URLs are removed.
+    s = $0; l = tolower(s)
+    while (match(l, github)) {
+        out("G", substr(s, RSTART, RLENGTH))
+        s = substr(s, RSTART + RLENGTH); l = substr(l, RSTART + RLENGTH)
+    }
     s = $0; gsub(/[A-Za-z]+:\/\/[^ )>]*/, "", s); l = tolower(s)
     for (i = 1; i <= ndeny; i++) if (match(l, denied[i])) out("P", substr(s, RSTART, RLENGTH))
 }
@@ -68,12 +96,15 @@ function closes_fence(   s) {
 # Whether the file has a closing --- after the opening one on line 1.
 function has_front(   l, found) {
     getline l < FILENAME   # line 1
-    while ((getline l < FILENAME) > 0) if (l ~ /^---[ \t]*$/) { found = 1; break }
+    while ((getline l < FILENAME) > 0) {
+        sub(/\r$/, "", l)
+        if (l ~ /^---[ \t]*$/) { found = 1; break }
+    }
     close(FILENAME)
     return found
 }
 function anchors(   h, s, a, t) {
-    h = $0; sub(/^ ? ? ?/, "", h)
+    h = unindent($0)
     if (!front && match(h, /^#+([ \t]|$)/) && match(h, /^#+/) && RLENGTH <= 6) {
         sub(/^#+[ \t]*/, "", h); sub(/[ \t]+#+[ \t]*$/, "", h); h = trim(h)
         while (match(h, /\[[^]]*\]\([^)]*\)/)) {   # [text](url) -> text
@@ -93,14 +124,15 @@ function anchors(   h, s, a, t) {
 }
 function scan(   s, rest, a) {
     deny()
+    # Blank inline code: it isn't a link, and paths in it aren't checked.
     s = $0; rest = ""
-    while (match(s, /`[^`]*`/)) {   # inline code: check its path, then blank it
-        code(substr(s, RSTART + 1, RLENGTH - 2))
+    while (match(s, /`[^`]*`/)) {
         rest = rest substr(s, 1, RSTART - 1) " "; s = substr(s, RSTART + RLENGTH)
     }
     s = rest s; rest = s
     # [label]: target, but not a [^footnote]: definition
-    if (match(s, /^ ? ? ?\[[^]^][^]]*\]:[ \t]*/)) link(substr(s, RSTART + RLENGTH))
+    a = unindent(s)
+    if (match(a, /^\[[^]^][^]]*\]:[ \t]*/)) definition(substr(a, RSTART + RLENGTH))
     # link() calls match() too, so take what's needed before calling it.
     while (match(s, /\]\([^)]*\)/)) {
         a = substr(s, RSTART + 2, RLENGTH - 3); s = substr(s, RSTART + RLENGTH); link(a)
@@ -114,7 +146,10 @@ function scan(   s, rest, a) {
 BEGIN {
     n = split(ENVIRON["SKILL_REFS_DENY"], all, "\n")
     for (i = 1; i <= n; i++) if (all[i] != "") denied[++ndeny] = tolower(all[i])
+    slug = ENVIRON["SKILL_REFS_SLUG"]
+    github = "(github\\.com/" slug "/(blob|tree|raw|edit)|raw\\.githubusercontent\\.com/" slug ")/[^] \t)>\"'`]*"
 }
+{ sub(/\r$/, "") }   # CRLF line endings
 mode == "text" { if (!index($0, "skill-refs: ignore")) deny(); next }
 fence != "" { if (closes_fence()) fence = ""; next }
 match($0, /^[ \t]*(```+|~~~+)/) { fence = trim(substr($0, RSTART, RLENGTH)); next }
@@ -125,11 +160,29 @@ index($0, "<!-- skill-refs: ignore -->") { next }
 { scan() }
 AWK
 
-root="$(cd "${1:-"$(dirname "$0")/.."}" && pwd -P)"
-cd "$root"
+root="${1:-"$(dirname "$0")/.."}"
+if ! cd "$root" 2>/dev/null; then
+    echo "check-skill-refs: can't cd to $root" >&2
+    exit 2
+fi
+root="$(pwd -P)"
+if [ ! -d skills ]; then
+    echo "check-skill-refs: no skills/ folder in $root" >&2
+    exit 2
+fi
 SKILL_REFS_DENY="$(printf '%s\n' "${DENYLIST[@]}")"
-export SKILL_REFS_DENY
+SKILL_REFS_SLUG="$(printf '%s' "$REPO_SLUG" | tr '[:upper:]' '[:lower:]' | sed 's/\./\\./g')"
+export SKILL_REFS_DENY SKILL_REFS_SLUG
 problems=0
+
+# Scratch space: the file list and each target's anchors, cached as
+# $work/anchors/<target path>.
+work="$(mktemp -d)"
+if [ -z "$work" ] || [ ! -d "$work" ]; then
+    echo "check-skill-refs: mktemp failed" >&2
+    exit 2
+fi
+trap 'rm -rf "$work"' EXIT
 
 # Runs the scanner in mode $1 on file $2 and sets REPLY to its output, or
 # stops the check with exit 2 if awk fails.
@@ -226,23 +279,28 @@ check_link() { # file line target
             problem "$file" "$line" "$t doesn't exist"
             return
         fi
+        if [[ $path == */ ]] && [ ! -d "$target" ]; then
+            problem "$file" "$line" "$t ends in /, but $target is a file"
+            return
+        fi
     fi
     if [ -n "$frag" ] && [[ $target == *.md ]] && [ -f "$target" ]; then
-        scan_file anchors "$target"
-        if ! grep -qxF -- "$(printf '%s' "$frag" | tr '[:upper:]' '[:lower:]')" <<< "$REPLY"; then
+        anchors_of "$target"
+        decode "$frag"
+        if ! grep -qxF -- "$(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]')" "$ANCHORS"; then
             problem "$file" "$line" "$t: $target has no heading or anchor #$frag"
         fi
     fi
 }
 
-check_code() { # file line path
-    root_of "$1"
-    case "$3" in
-        skills/*) problem "$1" "$2" "\`$3\` is a repo path, which isn't there once installed"; return ;;
-    esac
-    normalize "${1%/*}/$3"
-    if ! inside "$REPLY" "$ROOT"; then
-        problem "$1" "$2" "\`$3\` points outside $ROOT/, which is all that ships"
+# Sets ANCHORS to a file listing the anchors of Markdown file $1, scanning it
+# only the first time.
+anchors_of() {
+    ANCHORS="$work/anchors/$1"
+    if [ ! -f "$ANCHORS" ]; then
+        scan_file anchors "$1"
+        mkdir -p "${ANCHORS%/*}"
+        printf '%s\n' "$REPLY" > "$ANCHORS"
     fi
 }
 
@@ -256,6 +314,8 @@ check_symlink() { # file
     normalize "${1%/*}/$dest"
     if ! inside "$REPLY" "$ROOT"; then
         problem "$1" 1 "symlink to $dest points outside $ROOT/, which is all that ships"
+    elif [ ! -e "$1" ]; then
+        problem "$1" 1 "symlink to $dest doesn't exist"
     fi
 }
 
@@ -268,6 +328,10 @@ list_files() {
     fi
 }
 
+if ! list_files > "$work/files"; then
+    echo "check-skill-refs: couldn't list the files under skills/" >&2
+    exit 2
+fi
 checked=0
 while IFS= read -r -d '' f; do
     case "$f" in skills/synced | skills/synced/*) continue ;; skills/?*) ;; *) continue ;; esac
@@ -276,21 +340,24 @@ while IFS= read -r -d '' f; do
     [ -f "$f" ] || continue
     case "$f" in
         *.md) mode=md ;;
-        *.sh | *.yaml | *.yml | *.dockerfile | */Dockerfile) mode=text ;;
-        *) case "${f##*/}" in *.*) continue ;; esac
-           [ -x "$f" ] || continue
-           mode=text ;;
+        *) # Any other text file; grep -I skips binary (and empty) ones.
+           rc=0; grep -Iq . -- "$f" || rc=$?
+           case "$rc" in
+               0) mode=text ;;
+               1) continue ;;
+               *) echo "check-skill-refs: grep failed on $f" >&2; exit 2 ;;
+           esac ;;
     esac
     checked=$((checked + 1))
     scan_file "$mode" "$f"
     while IFS=$'\t' read -r kind line t; do
         case "$kind" in
             L) check_link "$f" "$line" "$t" ;;
-            C) check_code "$f" "$line" "$t" ;;
+            G) problem "$f" "$line" "links to $t, a file in this repo on GitHub, which drifts from the installed skill; ship it in the skill and link to it relatively" ;;
             P) problem "$f" "$line" "mentions \"$t\", which isn't installed with the skill" ;;
         esac
     done <<< "$REPLY"
-done < <(list_files)
+done < "$work/files"
 
 if [ "$problems" -gt 0 ]; then
     echo "check-skill-refs: $problems problem(s) in $checked files under skills/" >&2
