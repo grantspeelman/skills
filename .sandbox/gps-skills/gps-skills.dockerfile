@@ -25,8 +25,14 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # The kit's own scripts: git over HTTPS (install hook), dependency install and
-# services (startup hook), and the git credential helper.
+# services (startup hook), the git credential helper, and `pager`.
 COPY --chmod=0755 files/ /out/usr/local/libexec/sbx-gps-skills/
+
+# `pager` on PATH (the script is in files/): Debian's git runs `pager` when
+# no pager is set, and Docker's agent workloads have none, so `git branch`
+# failed with "cannot run pager".
+RUN mkdir -p /out/usr/local/bin \
+ && ln -s /usr/local/libexec/sbx-gps-skills/pager /out/usr/local/bin/pager
 
 # mise (https://mise.jdx.dev): files/setup.sh runs `mise install` on every
 # start, for the tools the repo's mise config pins, verified against its

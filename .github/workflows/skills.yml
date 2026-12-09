@@ -1,0 +1,52 @@
+# Fast checks on the skills, without Docker. Only skills/ ships when the
+# plugin is installed, so a skill that refers to the repo's README, docs/ or
+# another skill breaks once installed. It checks:
+#   • the repo's own scripts (scripts/), with ShellCheck from the repo's mise
+#     config (mise.toml and mise.lock), the same pin as the sandbox kit;
+#   • the reference checker, with its tests;
+#   • every skill's links, anchors, symlinks and repo self-references (in
+#     prose or as links to this repo's files on GitHub), with
+#     scripts/check-skill-refs.sh, which annotates any problem on the PR.
+# The sandbox kit's smoke test (run by sbx-ci.yml) runs the same checks.
+name: skills
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  refs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs mise and puts its shims first on PATH; the step below
+      # installs ShellCheck as mise.toml pins it, from mise.lock.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          # The same mise pin as sbx-ci.yml, .sandbox/start.sh and the kit's
+          # dockerfile. The action checks the download against the release's
+          # signed checksums.
+          version: 2026.12.5
+          # Tools are small and the lockfile is checked on every download; a
+          # restored cache would be trusted as is.
+          cache: false
+          install: false
+
+      - name: Install ShellCheck from the repo's mise config
+        run: mise install --locked aqua:koalaman/shellcheck
+
+      - name: Check scripts
+        run: shellcheck --severity=warning scripts/*.sh
+
+      - name: Test the reference checker
+        run: scripts/test-check-skill-refs.sh
+
+      - name: Check skill references
+        run: scripts/check-skill-refs.sh

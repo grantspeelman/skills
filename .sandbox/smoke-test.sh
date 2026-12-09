@@ -32,6 +32,15 @@ else
     skip "git identity (not set here; sbx supplies it inside a sandbox)"
 fi
 
+echo "# pager"
+[ "$(command -v pager)" = /usr/local/bin/pager ] || fail "the kit's pager isn't first on PATH ($(command -v pager || echo none))"
+[ "$(printf 'x\n' | pager)" = x ] || fail "pager doesn't run"
+pass "pager runs"
+git_pager="$(git var GIT_PAGER)" || fail "git var GIT_PAGER failed"
+# git runs its pager through the shell.
+[ "$(printf 'x\n' | sh -c "$git_pager")" = x ] || fail "git's pager ($git_pager) doesn't run; check GIT_PAGER, PAGER and core.pager"
+pass "git's pager ($git_pager) runs"
+
 echo "# dependency setup"
 "$lib/setup.sh" "$PWD" || fail "setup.sh failed"
 pass "setup.sh ran"
@@ -73,6 +82,10 @@ mapfile -t scripts < <(git ls-files '*.sh' .sandbox/gps-skills/files/)
 # Warnings and errors; info-level notes don't fail the check.
 shellcheck --severity=warning "${scripts[@]}" || fail "shellcheck found problems"
 pass "shellcheck passes on ${#scripts[@]} scripts"
+scripts/test-check-skill-refs.sh > /tmp/skill-refs-tests.log 2>&1 || { cat /tmp/skill-refs-tests.log >&2; fail "check-skill-refs tests failed"; }
+pass "check-skill-refs tests pass"
+scripts/check-skill-refs.sh > /tmp/skill-refs.log 2>&1 || { cat /tmp/skill-refs.log >&2; fail "a skill refers to something outside its folder, which doesn't ship"; }
+pass "skills only refer inside their own folders"
 
 echo "# sandbox boundary"
 if in_sandbox; then

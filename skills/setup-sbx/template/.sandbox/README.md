@@ -11,7 +11,7 @@ What's here:
 
 | Path | What it is |
 |---|---|
-| `.sandbox/__PROJECT__/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, dependency install and agent notes onto whichever agent you pick. |
+| `.sandbox/__PROJECT__/` | A mixin kit: layers this repo's toolchain, network allowlist, git-over-HTTPS setup, a pager, dependency install and agent notes onto whichever agent you pick. |
 | `.sandbox/start.sh` | Creates the sandbox the first time (kits, ports, token), attaches after that, and notices when the kits changed. Runs on your machine, and installs the repo's mise tools there too. |
 | `.sandbox/__PROJECT__-github/` | A second mixin with the GitHub credential, for agents that don't bring their own (see [step 5](#5-start-the-sandbox)). |
 | `.sandbox/__PROJECT__/files/setup.sh` | Runs on every sandbox start: installs the tools the repo's mise config pins, installs dependencies when the lockfiles change and starts services. |
@@ -79,6 +79,18 @@ sbx daemon restart
   can ask your host agent to sign as your key, for every host and repo that
   key reaches. This kit doesn't ask for it (v3 kits get no socket unless they
   request `ssh-agent@1`), but turn it off so no kit can. git goes over HTTPS.
+
+**Optional: Claude remote control.** To drive the Claude agent in a sandbox
+from the Claude app or claude.ai with `claude remote-control`, turn on remote
+control. It's off by default, applies to every sandbox on the machine, and
+only matters for the `claude` agent. It loosens the lockdown: your Claude
+account can then drive the `claude` agent in any sandbox on this machine. Not
+yet tried; if it doesn't take effect, `sbx daemon restart` or recreate the
+sandbox:
+
+```console
+sbx settings set claude.remoteControl true
+```
 
 ### 3. Move secrets out of the checkout
 
@@ -379,13 +391,16 @@ remote's branches go with it. A sandbox keeps the kit it was created with.
   with privilege, before you check out or merge an agent branch (step 5).
 - **stdio MCP servers run on the host**, outside the VM, if you register any
   with `sbx mcp add`. Only add servers you'd trust on the host.
+- **`claude.remoteControl`**, if turned on (step 2), lets your Claude account
+  drive the `claude` agent in any sandbox on this machine.
 - **Network rules match hostnames**, not IPs (above). If your organization
   sets a sandbox policy, kit and local rules can't go beyond it.
 - **`--kit` is experimental** in sbx, as are `sbx kit` commands; flags and
   formats may change between releases.
 - **Not tried yet:** `start.sh --reset` against real sbx, `start.sh` on
-  macOS (bash 3.2), `sbx kit validate --offline`, and an agent that brings
-  its own `github` credential combined with the `-github` kit.
+  macOS (bash 3.2), `sbx kit validate --offline`, `claude.remoteControl`, and
+  an agent that brings its own `github` credential combined with the `-github`
+  kit.
 
 ## What the setup-sbx template has been tested with
 
@@ -427,17 +442,22 @@ and the smoke test above, which checks the boundary when run inside a sandbox.
 
 ## Project toolchain
 
+Whatever the project, the overlay adds a `pager` command that runs the
+workload's `less`, since Debian's git runs `pager` and Docker's agent
+workloads have none.
+
 Tools the repo pins with [mise](https://mise.jdx.dev) live in its mise
 config (`mise.toml`) and `mise.lock`, which records each tool's download URL
 and checksum for every platform; mise checks each download against it. One
-set of pins serves the sandbox, your machine (`start.sh`) and CI. The kit's overlay carries only
-mise itself, pinned by version and checksum in the dockerfile and in
-`start.sh` (keep the two in step). sbx builds the kit without the rest of the
-repo, so the tools are installed when the sandbox starts: `setup.sh` runs
-`mise install` and links mise's shims into `~/.local/bin`, which Docker's
-agent workloads put first on PATH (a kit can't change PATH). The hosts the
-tools download from must be in the kit's network policy. To bump a tool,
-change its version in `mise.toml`, run `mise lock`, and commit both files;
-a running sandbox picks it up on its next start, or when you run `setup.sh`.
+set of pins serves the sandbox, your machine (`start.sh`) and CI. Apart from
+the pager, the kit's overlay carries only mise itself, pinned by version and
+checksum in the dockerfile and in `start.sh` (keep the two in step). sbx
+builds the kit without the rest of the repo, so the tools are installed when
+the sandbox starts: `setup.sh` runs `mise install` and links mise's shims
+into `~/.local/bin`, which Docker's agent workloads put first on PATH (a kit
+can't change PATH). The hosts the tools download from must be in the kit's
+network policy. To bump a tool, change its version in `mise.toml`, run
+`mise lock`, and commit both files; a running sandbox picks it up on its next
+start, or when you run `setup.sh`.
 
 __PROJECT_TOOLCHAIN_DOCS__
