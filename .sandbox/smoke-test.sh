@@ -59,6 +59,10 @@ mapfile -t scripts < <(git ls-files '*.sh' .sandbox/gps-skills/files/)
 # Warnings and errors; info-level notes don't fail the check.
 shellcheck --severity=warning "${scripts[@]}" || fail "shellcheck found problems"
 pass "shellcheck passes on ${#scripts[@]} scripts"
+scripts/test-check-skill-refs.sh > /tmp/skill-refs-tests.log 2>&1 || { cat /tmp/skill-refs-tests.log >&2; fail "check-skill-refs tests failed"; }
+pass "check-skill-refs tests pass"
+scripts/check-skill-refs.sh > /tmp/skill-refs.log 2>&1 || { cat /tmp/skill-refs.log >&2; fail "a skill refers to something outside its folder, which doesn't ship"; }
+pass "skills only refer inside their own folders"
 
 echo "# sandbox boundary"
 if in_sandbox; then

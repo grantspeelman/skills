@@ -1,7 +1,8 @@
 #!/bin/bash
 # Claude Code SessionStart hook: installs the tools this repo's checks need
-# (see .github/workflows/sbx-ci.yml), so claude.ai cloud sessions can run
-#   bash -n + shellcheck --severity=warning on .sandbox's scripts, and
+# (see .github/workflows/sbx-ci.yml and .github/workflows/skills.yml), so
+# claude.ai cloud sessions can run
+#   bash -n + shellcheck --severity=warning on .sandbox/ and scripts/, and
 #   gitleaks git --redact --no-banner --verbose .
 # Docker builds and the smoke test need Docker and are out of scope.
 # Idempotent: each tool is skipped once the pinned version is on PATH.
