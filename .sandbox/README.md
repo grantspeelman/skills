@@ -490,4 +490,5 @@ Everything else (bash, git, gh, Python for scripts) comes from the agent's
 workload. The mise pin itself (version and per-platform checksums from the
 release's `SHASUMS256.txt`) is in `.sandbox/gps-skills/gps-skills.dockerfile`,
 `.sandbox/start.sh` and `.claude/hooks/session-start.sh`, and its version in
-the workflow; change them together.
+the `jdx/mise-action` step of `.github/workflows/sbx-ci.yml` and
+`.github/workflows/skills.yml`; change them together.
