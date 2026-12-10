@@ -16,7 +16,8 @@
 #   • One "why" comment per addition.
 #   • Tools the repo's mise config (mise.toml and mise.lock) can pin go
 #     there, not here: files/setup.sh installs them with the mise below on
-#     every start, so the repo, the host and CI share one set of pins.
+#     every start, so the sandbox, CI and (where there is one) the
+#     SessionStart hook share one set of pins.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS build
 ARG TARGETARCH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -38,7 +39,8 @@ RUN mkdir -p /out/usr/local/bin \
 # start, for the tools the repo's mise config pins, verified against its
 # mise.lock. The kit is built without the repo, so it carries only mise.
 # Static (musl) binary; checksums from the release's SHASUMS256.txt. The same
-# pin as .claude/hooks/session-start.sh, where there is one.
+# pin as CI's jdx/mise-action step (.github/workflows/sbx-ci.yml) and, where
+# there is one, .claude/hooks/session-start.sh.
 ARG MISE_VERSION=2026.12.5
 ENV MISE_SHA256_AMD64=a3c6367e05302bb28650da1937ea0c1f3aeef252a74bb1df84cb1c2bb670e1d8
 ENV MISE_SHA256_ARM64=9a3e30e5dbfe6a46fbba02e87d01a80b0ad0d078dfab5d35ced41373d0ca9388
