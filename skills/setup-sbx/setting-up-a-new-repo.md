@@ -38,6 +38,16 @@ survey needs (nodejs.org, a package registry), `sbx policy log` shows what
 was blocked, and `sbx policy allow network --sandbox "$sandbox" <host>:443`
 allows it.
 
+The repo's tools go in its mise config (`mise.toml` and `mise.lock`, see the
+skill's step 4). The throwaway sandbox has no mise, and `mise lock` needs it
+and the GitHub API. The agent can download the pinned mise into
+`~/.local/bin` the way the rendered `.sandbox/start.sh` does (from
+`github.com`, checking the template's checksum) and run `mise lock` there
+(the hosts above cover GitHub; `mise-versions.jdx.dev:443` is optional and
+saves API calls). Or have it leave `mise.lock` out, and run `mise lock` on
+the host (with mise installed) after you fetch the branch, then commit the
+lockfile with the rest.
+
 No GitHub token is needed: ask the agent to commit `.sandbox/` (and the
 workflow) on a branch and not push. Then, on the host:
 

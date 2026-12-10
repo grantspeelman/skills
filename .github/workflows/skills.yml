@@ -1,8 +1,8 @@
 # Fast checks on the skills, without Docker. Only skills/ ships when the
 # plugin is installed, so a skill that refers to the repo's README, docs/ or
 # another skill breaks once installed. It checks:
-#   • the repo's own scripts (scripts/), with the same pinned ShellCheck as
-#     the sandbox kit;
+#   • the repo's own scripts (scripts/), with ShellCheck from the repo's mise
+#     config (mise.toml and mise.lock), the same pin as the sandbox kit;
 #   • the reference checker, with its tests;
 #   • every skill's links, anchors, symlinks and repo self-references (in
 #     prose or as links to this repo's files on GitHub), with
@@ -21,25 +21,29 @@ permissions:
 jobs:
   refs:
     runs-on: ubuntu-24.04
-    env:
-      # The kit's pin, from .sandbox/gps-skills/gps-skills.dockerfile (x86_64).
-      SHELLCHECK_VERSION: 0.11.0
-      SHELLCHECK_SHA256: b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Install ShellCheck
-        run: |
-          curl -fsSL --retry 5 -o /tmp/shellcheck.tar.gz \
-            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.gz"
-          echo "${SHELLCHECK_SHA256}  /tmp/shellcheck.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/shellcheck.tar.gz -C /tmp "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
-          /tmp/shellcheck-v${SHELLCHECK_VERSION}/shellcheck --version | grep -qx "version: ${SHELLCHECK_VERSION}"
+      # Installs mise and puts its shims first on PATH; the step below
+      # installs ShellCheck as mise.toml pins it, from mise.lock.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          # The same mise pin as sbx-ci.yml, .sandbox/start.sh and the kit's
+          # dockerfile. The action checks the download against the release's
+          # signed checksums.
+          version: 2026.12.5
+          # Tools are small and the lockfile is checked on every download; a
+          # restored cache would be trusted as is.
+          cache: false
+          install: false
+
+      - name: Install ShellCheck from the repo's mise config
+        run: mise install --locked aqua:koalaman/shellcheck
 
       - name: Check scripts
-        run: /tmp/shellcheck-v${SHELLCHECK_VERSION}/shellcheck --severity=warning scripts/*.sh
+        run: shellcheck --severity=warning scripts/*.sh
 
       - name: Test the reference checker
         run: scripts/test-check-skill-refs.sh

@@ -3,6 +3,9 @@
 # restart, host reboot), as the agent user, alongside the agent, which doesn't
 # wait for it. So everything here is idempotent, cheap when nothing changed,
 # and safe to run twice at once (the agent or the smoke test may run it too).
+#   • Tools: if the repo has a mise config, `mise install` (mise comes with
+#     the kit), checked against the repo's mise.lock, and each of mise's
+#     shims linked into ~/.local/bin so the agent finds the tools on PATH.
 #   • Dependencies: installed with the lockfile-respecting command, skipped
 #     while the lockfiles hash to what the last good install recorded.
 #   • Services: .sandbox/compose.yaml, if the repo has one, started on the
@@ -10,7 +13,7 @@
 # Output goes to /var/log/sbx-kit-startup.log inside the sandbox.
 #
 # Baked into the kit's image (an edit takes a new sandbox); it reads the
-# repo's lockfiles and compose file from the workspace.
+# repo's mise config, lockfiles and compose file from the workspace.
 set -euo pipefail
 
 log() { echo "sbx-setup: $*"; }
@@ -43,6 +46,52 @@ else
 fi
 
 status=0
+
+# ---- Tools ---------------------------------------------------------------
+# The repo's tools, from its mise config. A mixin can't change the
+# workload's PATH, but Docker's agent workloads put ~/.local/bin first on it
+# (checked 2026-12-08 for sbx/shell, sbx/claude and sbx/codex), so each of
+# mise's shims is linked there. A shim runs the version the config in the
+# current directory pins. With the repo's mise.lock, mise verifies each
+# download against the checksum recorded there.
+has_mise_config=no
+for f in mise.toml .mise.toml .config/mise.toml mise/config.toml .mise/config.toml \
+        .config/mise/config.toml .tool-versions; do
+    [ -f "$f" ] && has_mise_config=yes
+done
+if [ "$has_mise_config" = yes ]; then
+    shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
+    bin="$HOME/.local/bin"
+    if ! command -v mise >/dev/null 2>&1; then
+        log "mise not found (the kit's dockerfile installs it); tools not installed"
+        status=1
+    # The workspace is this sandbox's own clone; trust lets mise apply its
+    # settings. 9>&-: nothing mise starts may hold the lock.
+    elif mise trust --quiet && mise install 9>&-; then
+        mkdir -p "$bin"
+        for s in "$shims"/*; do
+            [ -e "$s" ] || continue
+            t="$bin/${s##*/}"
+            [ "$(readlink "$t" 2>/dev/null || true)" = "$s" ] && continue
+            # Never replace something else there, such as the agent itself.
+            if [ -e "$t" ] || [ -L "$t" ]; then
+                log "not linking ${s##*/}: $t already exists"
+                continue
+            fi
+            ln -s "$s" "$t"
+        done
+        # Drop links to shims of tools the config no longer has.
+        for t in "$bin"/*; do
+            if [ -L "$t" ] && [ ! -e "$t" ]; then
+                case "$(readlink "$t")" in "$shims"/*) rm -f "$t" ;; esac
+            fi
+        done
+        log "tools installed"
+    else
+        log "tool install failed (mise install)"
+        status=1
+    fi
+fi
 
 # ---- Dependencies --------------------------------------------------------
 # With deps_lockfiles set, define two functions as well:

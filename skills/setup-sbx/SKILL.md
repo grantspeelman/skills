@@ -37,7 +37,8 @@ agent's global gitignore inside the sandbox, so new files under a `.sbx/`
 folder can't be committed there.
 
 - `.sandbox/<slug>/`: a v3 **mixin kit** (`<slug>.yaml` descriptor,
-  `<slug>.dockerfile` overlay, `files/` scripts). It layers onto whichever
+  `<slug>.dockerfile` overlay with a pinned, checksummed
+  [mise](https://mise.jdx.dev), `files/` scripts). It layers onto whichever
   agent workload the user picks at create time (`claude`, `codex`, ...), so
   nothing is tied to one agent. It declares:
   - `network-policy@1` runtime allow rules for this repo's hosts only
@@ -66,14 +67,18 @@ folder can't be committed there.
   a `github` credential, and two kits declaring the same service and phase
   can't be combined. The README adds it only for agents that don't, and says
   how to check an agent's descriptor with `sbx kit inspect`.
-- `.sandbox/<slug>/files/setup.sh`: idempotent dependency install keyed on a
-  lockfile hash, and `docker compose up --wait` for `.sandbox/compose.yaml`.
+- `.sandbox/<slug>/files/setup.sh`: `mise install` for the tools the repo's
+  mise config pins (when it has one), with mise's shims linked into
+  `~/.local/bin`, which Docker's agent workloads put first on PATH;
+  idempotent dependency install keyed on a lockfile hash; and `docker
+  compose up --wait` for `.sandbox/compose.yaml`.
 - `.sandbox/compose.yaml`: backing services on the sandbox's private Docker
   Engine.
 - `.sandbox/smoke-test.sh`: checks the overlay, git over HTTPS, the pager
   (the kit's `pager` and git's pager run), the git identity, `setup.sh` and
-  its idempotence, the project, and (inside a sandbox) no SSH agent, a
-  blocked non-allowlisted host (the proxy answers 403) and running services.
+  its idempotence, the mise tools (installed and on PATH), the project, and
+  (inside a sandbox) no SSH agent, a blocked non-allowlisted host (the proxy
+  answers 403) and running services.
 - `.sandbox/start.sh`: the host-side wrapper the README leads with.
   `.sandbox/start.sh [--reset] [agent] [-- agent args]` creates the sandbox
   the first time (`--clone`, both kits or only the main one for agents that
@@ -83,17 +88,23 @@ folder can't be committed there.
   token itself never reaches argv), attaches with `sbx run`, warns when the
   kits changed since create, and with `--reset` saves the agent's unpushed
   branches (detached HEADs included) as local `sbx/<name>/<branch>` branches
-  before `sbx rm`, and lists uncommitted changes and stashes it can't save. It never
+  before `sbx rm`, and lists uncommitted changes and stashes it can't save.
+  When the repo root has a mise config it also trusts it and runs `mise
+  install` on the host, first downloading the pinned mise into
+  `~/.local/bin` if there's no mise on PATH or there; a failure there only
+  warns. It never
   changes host-wide sbx settings, and is written for macOS's bash 3.2 as well
   as Linux. Run end to end on Linux with sbx v0.54.1 on 2026-11-29 (create,
   token via `--command`, attach, herdr); not yet run on bash 3.2 or with
   `--reset` against real sbx.
 - `.sandbox/README.md`: first run, day-to-day use, ports, policy, removal and
   security notes.
-- `.github/workflows/sbx-ci.yml`: builds the kit with Buildx (validating the
-  descriptor), runs the smoke test on Docker's shell workload with the
-  overlay copied on, and scans the full history with a pinned, checksummed
-  gitleaks. Actions are pinned to commit SHAs.
+- `.github/workflows/sbx-ci.yml`: installs the repo's mise tools with
+  `jdx/mise-action` (the same mise pin), checks `mise.lock` with `mise lock
+  --check`, builds the kit with Buildx (validating the descriptor), runs the
+  smoke test on Docker's shell workload with the overlay copied on, and
+  scans the full history with gitleaks from the repo's mise config. Actions
+  are pinned to commit SHAs.
 
 Leave these properties alone unless the user asks you to change them:
 
@@ -110,7 +121,8 @@ Leave these properties alone unless the user asks you to change them:
   `main` has a ruleset with no bypass.
 - Services run on the sandbox's own Docker Engine, never privileged, never
   with a host Docker socket.
-- Every download is pinned and SHA-256 checked.
+- Every download is pinned and SHA-256 checked: mise by the checksums in the
+  dockerfile and `start.sh`, the repo's tools by `mise.lock`.
 - Startup hooks are safe to run repeatedly and concurrently.
 
 ## Steps
@@ -204,7 +216,7 @@ The rendered files carry markers to replace (and remove once used):
 
 | Marker | File | What goes there |
 |---|---|---|
-| `# __PROJECT_TOOLCHAIN__` | `.sandbox/<slug>/<slug>.dockerfile` | Runtimes, CLIs and libraries the workload lacks |
+| `# __PROJECT_TOOLCHAIN__` | `.sandbox/<slug>/<slug>.dockerfile` | What the workload lacks and mise can't install (step 4) |
 | `# __PROJECT_NETWORK__` | `.sandbox/<slug>/<slug>.yaml` | `runtime.allow` hosts from the survey, one comment each |
 | `# __PROJECT_PORTS__` | `.sandbox/<slug>/<slug>.yaml` (top level) | An `args:` block exporting the dev server's bind address and/or `DISABLE_TELEMETRY`, or nothing |
 | `# __PROJECT_PORTS__` | `.sandbox/start.sh` (above `publish_ports=()`) | The ports, e.g. `publish_ports=(3000 5173)`; with none, a "no dev servers" comment |
@@ -219,13 +231,45 @@ must come back empty.
 
 ### 4. Tailor it
 
-**Toolchain (`# __PROJECT_TOOLCHAIN__`).** The overlay lands on the agent's
-workload. Docker's published workloads (`sbx/shell`, `sbx/claude`,
+**Tools mise can install go in the repo's mise config, not the dockerfile.**
+sbx builds the kit with only `.sandbox/<slug>/` as context, so the overlay
+carries just mise, and `setup.sh` runs `mise install` from the repo's config
+on every start. That gives the sandbox, the host (`start.sh`) and CI one set
+of pins. Runtimes (Node, Python, Go, Ruby, Java …) and CLIs published as
+GitHub releases (prefer `aqua:` backends, which verify downloads) belong
+there. If the repo already has a mise config, use it; otherwise create
+`mise.toml` with the user's agreement. **CI's secret scan needs gitleaks
+pinned in the mise config** (`"aqua:gitleaks/gitleaks" = "<version>"`) and
+fails without it, so always propose a mise config with gitleaks in it, even
+for a repo that pins nothing else.
+Give it a lockfile covering every platform that runs the tools, and make
+installs use it:
+
+```toml
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-x64", "macos-arm64"]
+
+[tool_config]
+locked = true   # installs take URLs and checksums from mise.lock only
+```
+
+Then run `mise lock` (it records each tool's URL and checksum per platform;
+it needs the GitHub API for GitHub-hosted tools) and `mise lock --check`,
+and commit `mise.toml` with `mise.lock`. Never write a lockfile entry by
+hand. With the lockfile, `mise install` needs only the download hosts; add
+them to the network policy (below). Without one it also looks up versions
+on `mise-versions.jdx.dev` and the GitHub API.
+
+**Toolchain (`# __PROJECT_TOOLCHAIN__`).** For what mise can't install
+(system libraries, tools with no mise backend), the overlay lands on the
+agent's workload. Docker's published workloads (`sbx/shell`, `sbx/claude`,
 `sbx/codex`) are Debian-based, and their package lists show bash, git, gh,
-curl, jq, Python (pip, uv), make and Docker, not Node or Go. Install every
-runtime the repo uses that isn't in that list, and anything the repo needs a
-specific version of, since the workload's versions aren't yours to rely on.
-Follow the dockerfile's own rules:
+curl, jq, Python (pip, uv), make and Docker, not Node or Go. Every runtime
+the repo uses that isn't in that list, and anything the repo needs a
+specific version of, has to come from mise or the overlay, since the
+workload's versions aren't yours to rely on. For the overlay, follow the
+dockerfile's own rules:
 
 - Fetch the official release, pinned with `ARG <TOOL>_VERSION` and a
   `<TOOL>_SHA256_AMD64`/`_ARM64` pair, selected on `TARGETARCH` and verified
@@ -249,7 +293,11 @@ Follow the dockerfile's own rules:
 - Put a one-line "why" comment on each addition.
 
 **Network (`# __PROJECT_NETWORK__`).** Add the survey's hosts as
-`host:443` entries (or the port the service uses), one comment each. Nothing
+`host:443` entries (or the port the service uses), one comment each.
+Include where the mise tools download from, as `mise.lock`'s `url`s show:
+`github.com` release downloads redirect to
+`release-assets.githubusercontent.com`, and runtimes come from their own
+hosts (`nodejs.org`, …); follow redirects with `curl -sI` to check. Nothing
 broader than the repo needs: no `*`, no agent or model-provider hosts (the one
 exception is Claude Code's telemetry host, if the user chose to allow it; see
 below). If `.sandbox/compose.yaml` has services, add the Docker Hub hosts (or
@@ -359,9 +407,13 @@ remote wasn't a plain GitHub `owner/name`, fix `repo_id=` by hand. If the
 user runs an agent whose own kit declares a `github` credential and it
 isn't in `own_github_agents` (check with `sbx kit inspect`), add it there.
 
-**README (`__PROJECT_TOOLCHAIN_DOCS__`).** List what the overlay adds, each
-pin's version, and that a bump means changing the version and both
-checksums together.
+**README (`__PROJECT_TOOLCHAIN_DOCS__`).** List the tools the mise config
+pins and what the overlay adds, each with its version, and how to bump
+them: a mise tool by changing `mise.toml` and running `mise lock`; an
+overlay download by changing the version and both checksums together. The
+mise pin (`MISE_VERSION` and its checksums, from the release's
+`SHASUMS256.txt`) is in the dockerfile and `start.sh`, and its version in
+the workflow's `jdx/mise-action` step; bump them together.
 
 **Not on GitHub.** The install hook, credential helper, the `<slug>-github`
 kit, allowlist, token section and workflow are GitHub-specific. sbx's
@@ -404,7 +456,8 @@ Run what the environment allows, in this order, and report each result:
    `.sandbox/<slug>/files/*`),
    `shellcheck` if installed, and a YAML parse of both descriptors, the compose
    file and workflow (`actionlint` on the workflow if installed). The marker
-   grep from step 3.
+   grep from step 3. `mise lock --check` and `mise install` if the repo has
+   a mise config.
 2. `sbx kit validate` on `./.sandbox/<slug>` and `./.sandbox/<slug>-github` if sbx is
    installed and signed in. The
    docs say `--offline` needs neither the daemon nor a sign-in, but sbx

@@ -14,6 +14,9 @@
 #   • Install under /out/opt/<tool> or /out/usr/local, with symlinks in
 #     /out/usr/local/bin: a mixin can't change the workload's PATH.
 #   • One "why" comment per addition.
+#   • Tools the repo's mise config (mise.toml and mise.lock) can pin go
+#     there, not here: files/setup.sh installs them with the mise below on
+#     every start, so the repo, the host and CI share one set of pins.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS build
 ARG TARGETARCH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -31,10 +34,31 @@ COPY --chmod=0755 files/ /out/usr/local/libexec/sbx-__PROJECT__/
 RUN mkdir -p /out/usr/local/bin \
  && ln -s /usr/local/libexec/sbx-__PROJECT__/pager /out/usr/local/bin/pager
 
+# mise (https://mise.jdx.dev): files/setup.sh runs `mise install` on every
+# start, for the tools the repo's mise config pins, verified against its
+# mise.lock. The kit is built without the repo, so it carries only mise.
+# Static (musl) binary; checksums from the release's SHASUMS256.txt. The same
+# pin as ../start.sh (and .claude/hooks/session-start.sh where there is one).
+ARG MISE_VERSION=2026.12.5
+ENV MISE_SHA256_AMD64=a3c6367e05302bb28650da1937ea0c1f3aeef252a74bb1df84cb1c2bb670e1d8
+ENV MISE_SHA256_ARM64=9a3e30e5dbfe6a46fbba02e87d01a80b0ad0d078dfab5d35ced41373d0ca9388
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+      amd64) ARCH=x64;   SHA256="${MISE_SHA256_AMD64}" ;; \
+      arm64) ARCH=arm64; SHA256="${MISE_SHA256_ARM64}" ;; \
+      *) echo "Unsupported arch: ${TARGETARCH}"; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+      "https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-${ARCH}-musl" \
+      -o /tmp/mise; \
+    echo "${SHA256}  /tmp/mise" | sha256sum -c -; \
+    install -D -m755 /tmp/mise /out/usr/local/bin/mise; \
+    test "$(/out/usr/local/bin/mise --version | cut -d' ' -f1)" = "${MISE_VERSION}"
+
 # __PROJECT_TOOLCHAIN__
 
-# Release tarballs carry the packer's uid; hand the tree to root, as a
-# root-run install would have left it.
+# Hand the tree to root (release tarballs carry the packer's uid), as a
+# root-run install would leave it.
 RUN chown -R 0:0 /out
 
 FROM scratch
