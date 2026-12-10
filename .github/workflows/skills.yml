@@ -30,9 +30,9 @@ jobs:
       # installs ShellCheck as mise.toml pins it, from mise.lock.
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          # The same mise pin as sbx-ci.yml, .sandbox/start.sh and the kit's
-          # dockerfile. The action checks the download against the release's
-          # signed checksums.
+          # The same mise pin as sbx-ci.yml and the kit's dockerfile. The
+          # action checks the download against the release's signed
+          # checksums.
           version: 2026.12.5
           # Tools are small and the lockfile is checked on every download; a
           # restored cache would be trusted as is.

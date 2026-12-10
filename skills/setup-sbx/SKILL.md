@@ -89,14 +89,10 @@ folder can't be committed there.
   kits changed since create, and with `--reset` saves the agent's unpushed
   branches (detached HEADs included) as local `sbx/<name>/<branch>` branches
   before `sbx rm`, and lists uncommitted changes and stashes it can't save.
-  When the repo root has a mise config it also trusts it and runs `mise
-  install` on the host, first downloading the pinned mise into
-  `~/.local/bin` if there's no mise on PATH or there; a failure there only
-  warns. It never
-  changes host-wide sbx settings, and is written for macOS's bash 3.2 as well
-  as Linux. Run end to end on Linux with sbx v0.54.1 on 2026-11-29 (create,
-  token via `--command`, attach, herdr); not yet run on bash 3.2 or with
-  `--reset` against real sbx.
+  It never changes host-wide sbx settings, and is written for macOS's bash
+  3.2 as well as Linux. Run end to end on Linux with sbx v0.54.1 on
+  2026-11-29 (create, token via `--command`, attach, herdr); not yet run on
+  bash 3.2 or with `--reset` against real sbx.
 - `.sandbox/README.md`: first run, day-to-day use, ports, policy, removal and
   security notes.
 - `.github/workflows/sbx-ci.yml`: installs the repo's mise tools with
@@ -122,7 +118,7 @@ Leave these properties alone unless the user asks you to change them:
 - Services run on the sandbox's own Docker Engine, never privileged, never
   with a host Docker socket.
 - Every download is pinned and SHA-256 checked: mise by the checksums in the
-  dockerfile and `start.sh`, the repo's tools by `mise.lock`.
+  dockerfile, the repo's tools by `mise.lock`.
 - Startup hooks are safe to run repeatedly and concurrently.
 
 ## Steps
@@ -234,16 +230,17 @@ must come back empty.
 **Tools mise can install go in the repo's mise config, not the dockerfile.**
 sbx builds the kit with only `.sandbox/<slug>/` as context, so the overlay
 carries just mise, and `setup.sh` runs `mise install` from the repo's config
-on every start. That gives the sandbox, the host (`start.sh`) and CI one set
-of pins. Runtimes (Node, Python, Go, Ruby, Java …) and CLIs published as
-GitHub releases (prefer `aqua:` backends, which verify downloads) belong
-there. If the repo already has a mise config, use it; otherwise create
-`mise.toml` with the user's agreement. **CI's secret scan needs gitleaks
+on every start. That gives the sandbox and CI one set of pins. Runtimes
+(Node, Python, Go, Ruby, Java …) and CLIs published as GitHub releases
+(prefer `aqua:` backends, which verify downloads) belong there. If the
+repo already has a mise config, use it; otherwise create `mise.toml` with
+the user's agreement. **CI's secret scan needs gitleaks
 pinned in the mise config** (`"aqua:gitleaks/gitleaks" = "<version>"`) and
 fails without it, so always propose a mise config with gitleaks in it, even
 for a repo that pins nothing else.
-Give it a lockfile covering every platform that runs the tools, and make
-installs use it:
+Give it a lockfile covering every platform that runs the tools (both Linux
+arches for sandboxes and CI, both macOS arches for developers running mise
+on a Mac), and make installs use it:
 
 ```toml
 [settings]
@@ -412,8 +409,8 @@ pins and what the overlay adds, each with its version, and how to bump
 them: a mise tool by changing `mise.toml` and running `mise lock`; an
 overlay download by changing the version and both checksums together. The
 mise pin (`MISE_VERSION` and its checksums, from the release's
-`SHASUMS256.txt`) is in the dockerfile and `start.sh`, and its version in
-the workflow's `jdx/mise-action` step; bump them together.
+`SHASUMS256.txt`) is in the dockerfile, and its version in the workflow's
+`jdx/mise-action` step; bump them together.
 
 **Not on GitHub.** The install hook, credential helper, the `<slug>-github`
 kit, allowlist, token section and workflow are GitHub-specific. sbx's

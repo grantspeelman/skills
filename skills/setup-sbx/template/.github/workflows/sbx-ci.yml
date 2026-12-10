@@ -19,8 +19,7 @@
 #     (its setup.sh run installs the repo's mise tools there);
 #   • the full history for secrets, with gitleaks from the repo's mise config.
 # Tools come from the repo's mise config (mise.toml and mise.lock), installed
-# with mise (set up by jdx/mise-action), the same mise as .sandbox/start.sh
-# and the kit.
+# with mise (set up by jdx/mise-action), the same mise as the kit.
 name: sbx
 
 on:
@@ -51,7 +50,7 @@ jobs:
       # the tools are installed two steps down, after the lockfile check.
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          # The same mise pin as .sandbox/start.sh and the kit's dockerfile.
+          # The same mise pin as the kit's dockerfile.
           # The action checks the download against the release's signed
           # checksums.
           version: 2026.12.5
