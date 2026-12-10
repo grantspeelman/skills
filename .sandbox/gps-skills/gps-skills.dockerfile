@@ -38,7 +38,7 @@ RUN mkdir -p /out/usr/local/bin \
 # start, for the tools the repo's mise config pins, verified against its
 # mise.lock. The kit is built without the repo, so it carries only mise.
 # Static (musl) binary; checksums from the release's SHASUMS256.txt. The same
-# pin as ../start.sh (and .claude/hooks/session-start.sh where there is one).
+# pin as .claude/hooks/session-start.sh, where there is one.
 ARG MISE_VERSION=2026.12.5
 ENV MISE_SHA256_AMD64=a3c6367e05302bb28650da1937ea0c1f3aeef252a74bb1df84cb1c2bb670e1d8
 ENV MISE_SHA256_ARM64=9a3e30e5dbfe6a46fbba02e87d01a80b0ad0d078dfab5d35ced41373d0ca9388

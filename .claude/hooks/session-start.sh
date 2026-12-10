@@ -20,10 +20,9 @@ if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then exit 0; fi
 
 exec 1>&2
 
-# mise itself: the same pin as .sandbox/start.sh and
-# .sandbox/gps-skills/gps-skills.dockerfile (and the setup-sbx template's
-# copies). The static (musl) Linux binaries; checksums from the release's
-# SHASUMS256.txt.
+# mise itself: the same pin as .sandbox/gps-skills/gps-skills.dockerfile
+# (and the setup-sbx template's copy). The static (musl) Linux binaries;
+# checksums from the release's SHASUMS256.txt.
 MISE_VERSION=2026.12.5
 MISE_SHA256_LINUX_X64=a3c6367e05302bb28650da1937ea0c1f3aeef252a74bb1df84cb1c2bb670e1d8
 MISE_SHA256_LINUX_ARM64=9a3e30e5dbfe6a46fbba02e87d01a80b0ad0d078dfab5d35ced41373d0ca9388

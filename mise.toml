@@ -1,8 +1,8 @@
 # The tools this repo's checks need, for every place that runs them: claude.ai
 # cloud sessions (.claude/hooks/session-start.sh), the Docker Sandbox kit
-# (.sandbox/gps-skills/files/setup.sh), the host (.sandbox/start.sh) and CI
-# (.github/workflows/sbx-ci.yml and .github/workflows/skills.yml). This file
-# and mise.lock are the only place their versions and checksums live.
+# (.sandbox/gps-skills/files/setup.sh) and CI (.github/workflows/sbx-ci.yml
+# and .github/workflows/skills.yml). This file and mise.lock are the only
+# place their versions and checksums live.
 #
 # To bump a tool: change its version here, run `mise lock` (it locks the
 # platforms below, recording each download's URL and checksum), check with
@@ -10,7 +10,7 @@
 
 [settings]
 # Lock every platform the tools run on: both Linux arches (cloud sessions,
-# sandboxes, CI) and both macOS arches (the host).
+# sandboxes, CI) and both macOS arches (developers running mise on a Mac).
 lockfile = true
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-x64", "macos-arm64"]
 
