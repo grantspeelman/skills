@@ -26,6 +26,8 @@ In Claude Code, run:
 
 Then restart Claude Code. To update later: `/plugin marketplace update gps-skills`.
 
+If you start Claude Code at the root of a clone of this repo and trust the folder, the repo's settings point the `gps-skills` marketplace at that clone, and the skills load from the working copy, uncommitted edits included. If you already installed the plugin, the switch takes effect from your next session. The marketplace entry is user-wide, so other projects can pick up the clone too, though Claude Code usually goes back to GitHub on its own after a session elsewhere. To switch back to GitHub, run `/plugin marketplace add grantspeelman/skills`.
+
 ## Install as a Codex plugin
 
 In a terminal, run:
