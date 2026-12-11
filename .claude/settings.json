@@ -10,5 +10,11 @@
         ]
       }
     ]
+  },
+  "extraKnownMarketplaces": {
+    "gps-skills": { "source": { "source": "directory", "path": "./" } }
+  },
+  "enabledPlugins": {
+    "gps-skills@gps-skills": true
   }
 }
