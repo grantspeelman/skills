@@ -1,6 +1,6 @@
 ---
 name: decompose
-description: Turn a fuzzy goal or idea into an agreed, executable plan for the current repo. Reads the repo first (assumes nothing about it), interviews the user one question at a time, then writes a plan of thin vertical slices with runnable done checks to a Markdown file. Use when the user says /decompose (or $decompose in Codex), "turn this idea into a plan", "break this down", "help me scope this", or brings a vague goal they want to work on in a repo. Also use to revise an existing plan file after work has started.
+description: Turn a fuzzy goal or idea into an agreed, executable plan for the current repo. Reads the repo first (assumes nothing about it), interviews the user one question at a time, then writes a plan of thin vertical slices with runnable done checks to a Markdown file. Use when the user says /decompose (or $decompose in Codex), "turn this idea into a plan", "break this down", "help me scope this", or brings a vague goal they want to work on in a repo. Also use to revise an existing plan file after work has started. It's for goals that should end in a sliced, executable plan; if the goal or outcome itself is unclear, get-aligned (if available) settles that first, then decompose cuts the slices.
 ---
 
 # Decompose
@@ -8,6 +8,8 @@ description: Turn a fuzzy goal or idea into an agreed, executable plan for the c
 Turn one large, vague goal into a small set of precise decisions and an ordered plan a coding agent can execute, with a human reviewing.
 
 Decomposition is the work you do before you draw boxes and arrows. This skill produces the problem and the plan. It is **not** system design, and it does **not** write code, Gherkin or tickets.
+
+If the user's goal itself is still unsettled and the get-aligned skill is available, run it first and carry its settled outcome in. Don't re-ask what it settled. Otherwise step 3's light framing covers it.
 
 ## Principles
 
@@ -21,7 +23,7 @@ Decomposition is the work you do before you draw boxes and arrows. This skill pr
 
 ### 0. Check for an existing plan
 
-If the user points at an existing plan file, or one exists for this goal, switch to **Revise mode** (see below).
+If the user points at an existing plan file, or one exists for this goal, switch to **Revise mode** (see below). If they didn't point at a file but existing plans might match, list the candidates and ask which, if any, is this goal's plan before switching. Never assume.
 
 ### 1. Orient in the repo (quick pass)
 
@@ -57,7 +59,7 @@ Go deeper (who's affected, what's been tried, cost of getting it wrong) only whe
 **Interview rules:**
 - One question per turn. Never stack questions.
 - Put the questions most likely to reshape the plan first.
-- Each question: short context and trade-off, then 2 to 4 distinct options with your recommendation first, labelled **(Recommended)** with a one-line reason. Free-text answers are always allowed. Use a multiple-choice tool if the environment has one; otherwise a lettered list.
+- Each question: short context and trade-off, then 2 to 4 distinct options with your recommendation first, labelled **(Recommended)** with a one-line reason. Free-text answers are always allowed. Use a multiple-choice tool if the environment has one; otherwise a numbered list.
 - Questions that ask the user to produce something (a name, a threshold) stay as plain prose.
 - Number questions continuously (Q1, Q2, ...).
 - Settled is settled: never re-ask a decision. If a later answer conflicts with an earlier one, surface the conflict and ask which holds.
@@ -100,8 +102,11 @@ Get the user's **explicit yes**. Adjust and re-read if they change anything.
 ### 7. Write the plan and stop
 
 Choose the location:
-- If the repo has a convention for plans, docs, ADRs or RFCs, follow it.
+- If the repo has a convention for plans specifically, follow it. A general docs, ADR or RFC folder doesn't count.
 - Otherwise use `plans/<slug>.md`, where `<slug>` is a short kebab-case name for the goal.
+- If the chosen file already exists and isn't the plan being revised, don't overwrite it. Pick a different slug and say so, or ask the user.
+
+The plan is meant to live in the repo and be committed with the work, so ticked slices track progress. Don't commit it yourself unless the user asks.
 
 Write the file using the template, tell the user the path, and **stop**. Do not begin slice 1.
 
@@ -148,7 +153,8 @@ When run on an existing plan file:
 - **Risk:** <what could go wrong> → <mitigation>
 
 <!-- Optional sections from the checklist go here only when they apply:
-     Actors, Data flow, Boundaries, Interfaces, Trade-offs, Failure handling -->
+     Actors, Data flow, Boundaries, Interfaces, Trade-offs, Failure handling.
+     Execution order is the order of the Slices, not a separate section. -->
 
 ## Slices
 - [ ] **S1: <name>** (thinnest path that proves the idea)
