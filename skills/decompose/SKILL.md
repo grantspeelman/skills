@@ -1,6 +1,6 @@
 ---
 name: decompose
-description: Turn a fuzzy goal or idea into an agreed, executable plan for the current repo. Reads the repo first (assumes nothing about it), interviews the user one question at a time, then writes a plan of thin vertical slices with runnable done checks to a Markdown file. Use when the user says /decompose, "turn this idea into a plan", "break this down", "help me scope this", or brings a vague goal they want to work on in a repo. Also use to revise an existing plan file after work has started.
+description: Turn a fuzzy goal or idea into an agreed, executable plan for the current repo. Reads the repo first (assumes nothing about it), interviews the user one question at a time, then writes a plan of thin vertical slices with runnable done checks to a Markdown file. Use when the user says /decompose (or $decompose in Codex), "turn this idea into a plan", "break this down", "help me scope this", or brings a vague goal they want to work on in a repo. Also use to revise an existing plan file after work has started.
 ---
 
 # Decompose
@@ -126,6 +126,7 @@ When run on an existing plan file:
 <One or two sentences: what's different, for whom, when this is done.>
 
 **Real problem:** <the problem behind the ask>
+
 **Done when:** <observable end state>
 
 ## Repo context
