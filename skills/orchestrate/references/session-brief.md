@@ -31,23 +31,28 @@ is yours to decide, as long as it doesn't break the design principles.
 - Not yet: <what later slices build; don't start on it>
 - Manual checks the user runs on their own machine or phone:
   <exact commands or steps, and what they should see>
-- <If a check from an earlier slice was waiting on this one: remind the user
-  to run <check> for <slice>, and tick that slice once it passes.>
+- <If an earlier slice merged with a check pending on this one: remind the
+  user to run <check>, and tick <earlier slice id> in your PR once it passes.>
 
-## Running in parallel
+## Running alongside other sessions
 - <Other slice id> (session "<title>") is working in <files or areas>. Stay
   out of those, and if you must touch them, keep the change small and say so
   in your PR.
 - Shared numbers reserved for you: <decisions D12 to D14, migration 0042,
-  ...>. Use only these. Before you merge, rebase on main and check nobody
-  else merged the same numbers; if they did, renumber yours.
+  ...>. Use only these. Once CI is green and before the PR is merged, rebase
+  on `<default>` and check nobody else merged the same numbers; if they did,
+  renumber yours.
 
 ## Finishing
-1. Tick `<slice id>` in `<plan path>` in the same PR. If its manual checks
-   can't run until a later slice lands, leave it unticked and say why in the
-   PR.
-2. Open a PR to main and get CI green.
-3. Message the orchestrator (`send_message` to `<orchestrator session id>`)
+1. Tick `<slice id>` in `<plan path>` in the same PR. <For a split part:
+   only tick it if every other part (<S2a, S2b>) has merged.> If its manual
+   checks can't run until a later slice lands, leave it unticked and say why
+   in the PR.
+2. Open a PR to <`<default>` / the parent branch `<branch>` (stacked)> and
+   get CI green. The user merges it; don't merge it yourself.
+3. If you have `subscribe_pr_activity`, subscribe to your PR so its merge
+   wakes you.
+4. Message the orchestrator (`send_message` to `<orchestrator session id>`)
    when the PR is ready for review, with its number, and again once it's
    merged.
 ```
