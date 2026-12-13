@@ -54,10 +54,12 @@ In both modes, check merges yourself with `gh` or git (see step 6).
 - Anything the plan links to that a slice will need.
 
 Missing pieces are fine. Note what isn't there (no design doc, no decisions
-table) and work with what is. Find the owner, name and default branch with
-`gh repo view --json nameWithOwner,defaultBranchRef`, or from
-`git remote get-url origin` and `git symbolic-ref refs/remotes/origin/HEAD`.
-Below, `<default>` is that branch.
+table) and work with what is. Take the owner and repo from
+`git remote get-url origin`, then find the default branch with
+`gh api repos/<owner>/<repo> --jq .default_branch` (without `gh`,
+`git symbolic-ref refs/remotes/origin/HEAD`). Below, `<default>` is that
+branch. Use only `gh api` (REST): porcelain commands like `gh pr view` can be
+refused in cloud sessions.
 
 ## 2. Align with the user
 
@@ -85,10 +87,10 @@ Read the answers back in a few lines and get a yes before starting anything.
 
 ## 3. Plan the waves
 
-Track each slice as one of: not started, running, PR open, merged, or merged
-with a check pending (see step 6). Build waves from merge status, not ticks: a
-slice is ready when every slice it depends on is merged. Spikes count as
-slices. Show the graph as a small ASCII sketch:
+Track each slice as one of: not started, running, PR open, merged, merged
+with a check pending, or merged with a tick pending (see step 6). Build waves
+from merge status, not ticks: a slice is ready when every slice it depends on
+is merged. Spikes count as slices. Show the graph as a small ASCII sketch:
 
 ```
 S1 ──┬── S2 ──┬── S4
@@ -150,20 +152,26 @@ since a session may not notice the merge on its own.
 
 Then end your turn. Don't poll or sleep. Sessions message you, or the user
 comes back, and that wakes you. Whenever you wake, check every open slice PR
-with `gh pr view <n> --json state,mergedAt` and see each session's status with
-`list_sessions` (`children: true`) or `get_session`.
+with `gh api repos/<owner>/<repo>/pulls/<n> --jq '.state, .merged'`, and see
+each session's status with `list_sessions` (`children: true`) or
+`get_session`.
 
 ## 6. When a slice merges
 
 1. **Check it yourself.** Don't trust the message alone:
    `gh api repos/<owner>/<repo>/pulls/<n> --jq .merged` should print `true`.
-   Without `gh`, run `git fetch origin` and look for `(#<n>)` in
-   `git log origin/<default>` (squash and merge commits both carry it).
-2. **Note its state.** Merged and ticked, or merged with a check pending when
-   its manual checks can't run until a later slice lands. Either way its
-   dependents can start. For a pending one, put a line in the later slice's
-   brief telling that session to remind the user to run the check and to tick
-   the earlier slice in its own PR.
+   Without `gh`, run `git fetch origin` and
+   `git log origin/<default> --grep '#<n>\b'`, which matches both a squash
+   commit's `(#<n>)` and a merge commit's `Merge pull request #<n>`.
+2. **Note its state.** Merged and ticked; merged with a check pending when
+   its manual checks can't run until a later slice lands; or, for a split
+   part, merged with a tick pending while other parts are still open.
+   Dependents wait on merges, not ticks (for a split slice, on every part).
+   For a check pending, put a line in the later slice's brief telling that
+   session to remind the user to run the check and to tick the earlier slice
+   in the later slice's PR. For a tick pending, tell the remaining parts
+   (with `send_message`, or via the user) that the last one to merge ticks
+   the slice in its PR.
 3. **Tell running sessions that touch the same code to rebase** (with
    `send_message`, or in manual mode via the user). Pass on any change to
    their reserved IDs.
@@ -171,12 +179,16 @@ with `gh pr view <n> --json state,mergedAt` and see each session's status with
 
 ## Stacked branches
 
-If the user chose stacked branches, a dependent starts once its parent's PR
-is open with CI green, not once it merges. Pass `source_revision` set to the
-parent's branch (in manual mode, tell the user which branch to start from),
-and tell the session in its brief to base its PR on that branch. The user
-merges in chain order, parent first; after each merge the next PR is retargeted
-to `<default>` and rebased. Step 6 then applies as each one lands.
+If the user chose stacked branches, a dependent with one parent starts once
+that parent's PR is open with CI green, not once it merges. Pass
+`source_revision` set to the parent's branch (in manual mode, tell the user
+which branch to start from), and tell the session in its brief to base its PR
+on that branch. A dependent with more than one parent waits for its parents to
+merge, since `source_revision` takes a single branch. The user merges in chain
+order, parent first. After each parent merges, tell the child session (or the
+user) to retarget its PR to `<default>` and rebase: GitHub only retargets on
+its own when the merged branch is deleted. Step 6 then applies as each one
+lands.
 
 ## When things change
 
@@ -191,6 +203,7 @@ to `<default>` and rebased. Step 6 then applies as each one lands.
 
 ## Done
 
-You're done when every slice is merged and none has a check still pending.
+You're done when every slice is merged and none has a check or tick still
+pending.
 Give a final report: each slice with its PR, any slice left unticked and why,
 and open questions still in the plan.
