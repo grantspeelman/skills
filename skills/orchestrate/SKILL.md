@@ -161,8 +161,8 @@ each session's status with `list_sessions` (`children: true`) or
 1. **Check it yourself.** Don't trust the message alone:
    `gh api repos/<owner>/<repo>/pulls/<n> --jq .merged` should print `true`.
    Without `gh`, run `git fetch origin` and
-   `git log origin/<default> --grep '#<n>\b'`, which matches both a squash
-   commit's `(#<n>)` and a merge commit's `Merge pull request #<n>`.
+   `git log origin/<default> -E --grep '#<n>([^0-9]|$)'`, which matches both
+   a squash commit's `(#<n>)` and a merge commit's `Merge pull request #<n>`.
 2. **Note its state.** Merged and ticked; merged with a check pending when
    its manual checks can't run until a later slice lands; or, for a split
    part, merged with a tick pending while other parts are still open.
