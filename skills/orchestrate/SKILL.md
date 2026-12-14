@@ -87,10 +87,12 @@ Read the answers back in a few lines and get a yes before starting anything.
 
 ## 3. Plan the waves
 
-Track each slice as one of: not started, running, PR open, merged, merged
-with a check pending, or merged with a tick pending (see step 6). Build waves
-from merge status, not ticks: a slice is ready when every slice it depends on
-is merged. Spikes count as slices. Show the graph as a small ASCII sketch:
+Track each slice as one of: not started, running, running early (see below),
+PR open, merged, merged with a check pending, or merged with a tick pending
+(see step 6). Build waves from merge status, not ticks: a slice is ready when
+every slice it depends on is merged (or, for starting only, when just its
+final check needs that slice; see below). Spikes count as slices. Show the
+graph as a small ASCII sketch:
 
 ```
 S1 ──┬── S2 ──┬── S4
@@ -101,6 +103,15 @@ wave 2: S2, S3 (parallel)
 wave 3: S4
 ```
 
+A slice can often start before a slice it depends on has merged, when it
+doesn't need that slice's code to build and test, only for its final
+end-to-end or manual check. For example, S7 (update and remove) can run
+alongside S6b (store page served) when only S7's "removed from the store
+page" check needs S6b. Count that dependency as met for starting but not for
+merging, and put the order in the brief: build and test now, rebase on
+`<default>` once the other slice has merged, then run the final check before
+its own PR is merged.
+
 Split a slice into parallel sessions only when the parts touch different files
 and neither needs the other's code to make progress. Keep splits coarse. A
 foundation slice whose parts would block each other stays whole. Name the
@@ -110,9 +121,13 @@ dependents wait for every part.
 Whenever a session will run at the same time as others (a wave, or a slice
 started mid-wave once it's unblocked), look for **shared sequential IDs** that
 two sessions might both take next: decision numbers in the plan's table,
-migration numbers, ADR numbers and the like. Reserve distinct ones for each
-session (for example D12 to D14 for one, D15 to D17 for another) and put them
-in its brief.
+migration numbers, ADR numbers and the like. Reserve a separate range for each
+session when you start it and put it in its brief (for example D27 to D29 for
+S6b, D30 to D33 for S7). Don't tell a session to take the next free number
+when it rebases: a parallel session can take that number first, and then it
+has to renumber again. A new range must not overlap any range held by a
+slice that hasn't merged yet (running or PR open), including ones started in
+earlier waves.
 
 ## 4. Start sessions
 
@@ -141,8 +156,8 @@ After starting sessions and after each event, give the user a short status:
 
 ```
 Merged:   S1 (#12)
-Running:  S2 (session "S2: import CSV"), S3
-Next:     S4 once S2 and S3 merge
+Running:  S2 (session "S2: import CSV"), S3, S4 (early: merges after S2, S3)
+Next:     S4's final check once S2 and S3 merge
 You:      merge #14 when CI is green, then tell me · run the phone check in S3
 ```
 
@@ -175,7 +190,10 @@ each session's status with `list_sessions` (`children: true`) or
 3. **Tell running sessions that touch the same code to rebase** (with
    `send_message`, or in manual mode via the user). Pass on any change to
    their reserved IDs.
-4. **Start what's now unblocked** (step 4) and report (step 5).
+4. **Tell any slice that started early on this one** (step 3), whatever code
+   it touches, that it can now rebase on `<default>`, run its final check and
+   finish.
+5. **Start what's now unblocked** (step 4) and report (step 5).
 
 ## Stacked branches
 
@@ -193,7 +211,8 @@ lands.
 ## When things change
 
 - **Collision anyway.** If two sessions took the same ID, the second to merge
-  renumbers. Tell it which numbers to use.
+  renumbers. Give it a fresh range that no unmerged slice holds and `<default>`
+  doesn't already use.
 - **The plan needs revising** (a spike changed the picture, a slice turned out
   wrong). Don't edit it. Suggest a session that runs decompose's revise mode
   (if available) or revises the plan by hand, and re-read the plan once that
