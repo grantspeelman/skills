@@ -34,9 +34,10 @@ is yours to decide, as long as it doesn't break the design principles.
 - <If an earlier slice merged with a check pending on this one: remind the
   user to run <check>, and tick <earlier slice id> in your PR once it passes.>
 - <If this slice started before <slice id> merged: build and test now, then
-  open the PR as a draft and say in it that it waits for <slice id>. Once the
-  orchestrator says <slice id> has merged, rebase on `<default>`, run
-  <final check>, then mark the PR ready and message the orchestrator.>
+  open the PR as a draft and say in it that it waits for <slice id>. Once
+  you're told <slice id> has merged (by the orchestrator, or the user in
+  manual mode), rebase on `<default>`, run <final check>, then mark the PR
+  ready and message the orchestrator.>
 
 ## Running alongside other sessions
 - <Other slice id> (session "<title>") is working in <files or areas>. Stay

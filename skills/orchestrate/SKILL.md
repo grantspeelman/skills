@@ -156,7 +156,8 @@ After starting sessions and after each event, give the user a short status:
 
 ```
 Merged:   S1 (#12)
-Running:  S2 (session "S2: import CSV"), S3, S4 (early: merges after S2, S3)
+Running:  S2 (session "S2: import CSV"), S3
+Early:    S4 (if only its final check needs S2 and S3; merges after them)
 Next:     S4's final check once S2 and S3 merge
 You:      merge #14 when CI is green, then tell me · run the phone check in S3
 ```
