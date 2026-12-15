@@ -72,7 +72,7 @@ elsewhere). Skip anything the user has already said. The usual ones:
 1. **How a slice lands before dependents start.** PR to `<default>`, the user
    merges, then dependents start (recommended: simple, and each session starts
    from a real `<default>`). The alternative is stacked branches (see below),
-   which is faster but means rebasing chains.
+   which is faster but means updating chains.
 2. **Parallelism.** You choose the waves (recommended), or the user approves
    each wave first.
 3. **How each session begins.** Start straight away, but open by aligning with
@@ -108,9 +108,9 @@ doesn't need that slice's code to build and test, only for its final
 end-to-end or manual check. For example, S7 (update and remove) can run
 alongside S6b (store page served) when only S7's "removed from the store
 page" check needs S6b. Count that dependency as met for starting but not for
-merging, and put the order in the brief: build and test now, rebase on
-`<default>` once the other slice has merged, then run the final check before
-its own PR is merged.
+merging, and put the order in the brief: build and test now, merge
+`<default>` into its branch once the other slice has merged, then run the
+final check before its own PR is merged.
 
 Split a slice into parallel sessions only when the parts touch different files
 and neither needs the other's code to make progress. Keep splits coarse. A
@@ -124,10 +124,10 @@ two sessions might both take next: decision numbers in the plan's table,
 migration numbers, ADR numbers and the like. Reserve a separate range for each
 session when you start it and put it in its brief (for example D27 to D29 for
 S6b, D30 to D33 for S7). Don't tell a session to take the next free number
-when it rebases: a parallel session can take that number first, and then it
-has to renumber again. A new range must not overlap any range held by a
-slice that hasn't merged yet (running or PR open), including ones started in
-earlier waves.
+when it merges `<default>`: a parallel session can take that number first,
+and then it has to renumber again. A new range must not overlap any range
+held by a slice that hasn't merged yet (running or PR open), including ones
+started in earlier waves.
 
 ## 4. Start sessions
 
@@ -188,12 +188,12 @@ each session's status with `list_sessions` (`children: true`) or
    in the later slice's PR. For a tick pending, tell the remaining parts
    (with `send_message`, or via the user) that the last one to merge ticks
    the slice in its PR.
-3. **Tell running sessions that touch the same code to rebase** (with
-   `send_message`, or in manual mode via the user). Pass on any change to
-   their reserved IDs.
+3. **Tell running sessions that touch the same code to merge `<default>`
+   into their branch** (with `send_message`, or in manual mode via the
+   user). Pass on any change to their reserved IDs.
 4. **Tell any slice that started early on this one** (step 3), whatever code
-   it touches, that it can now rebase on `<default>`, run its final check and
-   finish.
+   it touches, that it can now merge `<default>` into its branch, run its
+   final check and finish.
 5. **Start what's now unblocked** (step 4) and report (step 5).
 
 ## Stacked branches
@@ -205,9 +205,9 @@ which branch to start from), and tell the session in its brief to base its PR
 on that branch. A dependent with more than one parent waits for its parents to
 merge, since `source_revision` takes a single branch. The user merges in chain
 order, parent first. After each parent merges, tell the child session (or the
-user) to retarget its PR to `<default>` and rebase: GitHub only retargets on
-its own when the merged branch is deleted. Step 6 then applies as each one
-lands.
+user) to retarget its PR to `<default>` and merge `<default>` into its
+branch: GitHub only retargets on its own when the merged branch is deleted.
+Step 6 then applies as each one lands.
 
 ## When things change
 

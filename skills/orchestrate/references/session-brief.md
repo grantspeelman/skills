@@ -36,18 +36,18 @@ is yours to decide, as long as it doesn't break the design principles.
 - <If this slice started before <slice id> merged: build and test now, then
   open the PR as a draft and say in it that it waits for <slice id>. Once
   you're told <slice id> has merged (by the orchestrator, or the user in
-  manual mode), rebase on `<default>`, run <final check>, then mark the PR
-  ready and message the orchestrator.>
+  manual mode), merge `<default>` into your branch, run <final check>, then
+  mark the PR ready and message the orchestrator.>
 
 ## Running alongside other sessions
 - <Other slice id> (session "<title>") is working in <files or areas>. Stay
   out of those, and if you must touch them, keep the change small and say so
   in your PR.
 - Shared numbers reserved for you: <decisions D12 to D14, migration 0042,
-  ...>. Use only these. Once CI is green and before the PR is merged, rebase
-  on `<default>` and check nobody else merged the same numbers; if they did,
-  message the orchestrator and ask for a fresh range rather than taking the
-  next free number.
+  ...>. Use only these. Once CI is green and before the PR is merged, merge
+  `<default>` into your branch and check nobody else merged the same numbers;
+  if they did, message the orchestrator and ask for a fresh range rather
+  than taking the next free number.
 
 ## Finishing
 1. Tick `<slice id>` in `<plan path>` in the same PR. <For a split part:
