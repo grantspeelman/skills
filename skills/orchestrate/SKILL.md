@@ -72,7 +72,8 @@ elsewhere). Skip anything the user has already said. The usual ones:
 1. **How a slice lands before dependents start.** PR to `<default>`, the user
    merges, then dependents start (recommended: simple, and each session starts
    from a real `<default>`). The alternative is stacked branches (see below),
-   which is faster but means updating chains.
+   which is faster but means merging each parent into its child as the chain
+   lands.
 2. **Parallelism.** You choose the waves (recommended), or the user approves
    each wave first.
 3. **How each session begins.** Start straight away, but open by aligning with
@@ -124,10 +125,10 @@ two sessions might both take next: decision numbers in the plan's table,
 migration numbers, ADR numbers and the like. Reserve a separate range for each
 session when you start it and put it in its brief (for example D27 to D29 for
 S6b, D30 to D33 for S7). Don't tell a session to take the next free number
-when it merges `<default>`: a parallel session can take that number first,
-and then it has to renumber again. A new range must not overlap any range
-held by a slice that hasn't merged yet (running or PR open), including ones
-started in earlier waves.
+when it merges `<default>` into its branch: a parallel session can take that
+number first, and then it has to renumber again. A new range must not overlap
+any range held by a slice that hasn't merged yet (running or PR open),
+including ones started in earlier waves.
 
 ## 4. Start sessions
 
