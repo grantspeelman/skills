@@ -1,6 +1,6 @@
 # Scoring
 
-Rules version: 3
+Rules version: 4
 
 Bump it when a change to scoring.md or checks.md can move a grade. `result.json`
 saves it as `rules_version`, so a rerun can tell a rule change from a regression.
@@ -47,12 +47,13 @@ Two kinds of missing requirement are treated differently:
   `C (ceiling: rules match not measured)`. A ceiling is a gap in this run, so it
   never counts as a top fix.
 
-**Optional items.** Flaky rate, CI time, merge rules and GitHub security settings
-live on a hosting service, so they say more about access or the CI provider than about
-the repo. When they can't be reached, leave them out, name each with the reason in the
-report, and don't show a ceiling. When they can, they count like any other
-requirement. A repo on another CI system can still reach A. [checks.md](checks.md)
-sets the order for merge rules, including when only hooks caught violations.
+**Optional items.** Flaky rate, CI time, merge rules, GitHub security settings and
+merged dependency-update pull requests live on a hosting service, so they say more
+about access or the CI provider than about the repo. When they can't be reached, leave
+them out, name each with the reason in the report, and don't show a ceiling. When they
+can, they count like any other requirement. A repo on another CI system can still
+reach A. [checks.md](checks.md) sets the order for merge rules, including when only
+hooks caught violations.
 
 **Gates.** A coverage or duplication gate is a check that fails CI, on the whole
 codebase or on changed code. Both count the same. Codecov, Sonar and Qlty post a
@@ -362,7 +363,8 @@ tool for it, whether or not the repo configures one:
 - **Code:** a static analyser for each production language and framework, such as
   brakeman for Rails, bandit or Semgrep for Python, gosec for Go, or CodeQL.
 - **Dependencies:** osv-scanner, npm audit, bundler-audit or Dependabot alerts, where
-  the repo has dependencies.
+  the repo has dependencies. These find known vulnerabilities. Moving pins forward is
+  "Dependency updates" below.
 - **CI workflows:** zizmor, where the repo has GitHub Actions.
 - **Infrastructure and containers:** checkov or trivy (formerly tfsec), where the
   repo has Terraform, Kubernetes manifests or Dockerfiles that build a shipped or
@@ -389,6 +391,38 @@ allowlist, and dismissed CodeQL alerts if `gh` can read them. Brakeman
 `--ensure-ignore-notes`, or a lint rule requiring a justification, checks them.
 This is N/A where no scanner the repo runs can be suppressed.
 
+**Dependency updates** is how pinned versions get moved forward. Without it, pins go
+stale, and an agent asked to update one may change the version and not regenerate the
+lockfile, or miss a pin somewhere else. It applies whenever the repo pins anything: a
+committed lockfile, tool versions (mise, asdf `.tool-versions`, `rust-toolchain.toml`,
+`.nvmrc` and the like), GitHub Actions pinned by version tag or SHA, or Docker base
+images pinned by version tag or digest. A branch, such as `@main`, or `latest`, such
+as `FROM image:latest`, isn't a pin. It's N/A only when nothing is pinned. Each pinned
+kind is an **ecosystem**. One with no built-in Dependabot ecosystem or Renovate
+manager is N/A for the automated level, unless an update workflow covers it. If every
+ecosystem is N/A for automation, shown working is N/A too. The levels:
+
+- **Documented:** for each pinned ecosystem, either documented update steps or
+  automation that covers it. Steps are in the agent instructions, or a doc they or the
+  README point to, such as `CONTRIBUTING.md`, and say which commands to run and what
+  to regenerate and commit, such as "edit `mise.toml`, run `mise lock`, commit both".
+  Vague advice, such as "keep things up to date", doesn't count.
+- **Automated:** committed config opens version-update pull requests for every
+  pinned ecosystem: `.github/dependabot.yml` with `updates:` entries, a Renovate
+  config, or a scheduled CI workflow that opens update pull requests.
+  [checks.md](checks.md) says how to read each. Dependabot alerts are a security
+  setting, not version updates, so they don't count here.
+- **Shown working:** an update pull request from that automation, such as one by
+  `dependabot[bot]` or `renovate[bot]`, was merged in the last 90 days. This is
+  optional, and [checks.md](checks.md) says how to read it. Without one, record the
+  automation as "configured, not shown working", which fails A only when its config
+  is at least 90 days old. A younger config is left out as "not yet shown", with the
+  reason.
+
+Record as static evidence each pinned ecosystem with its files, the update docs, the
+automation config with the ecosystems it covers, the ecosystems it leaves out, and the
+newest merged update pull request with its author and date, or why it was left out.
+
 **Conventions enforced** is the share of tool-enforceable conventions that a lint
 rule or structural test enforces, in CI or a documented hook, leaving out rules from
 external docs. [checks.md](checks.md)
@@ -407,9 +441,9 @@ are tool-enforceable and how many are judgment.
 |-------|--------|----------|
 | F | No linter, formatter or other mechanical check. | No such checks, or no violations caught. |
 | D | Tools are configured, but CI doesn't run them. | Catch rate above 0% and below 40%. |
-| C | CI lints and formats every significant language, secret scanning is covered, code scanning is covered for at least one production language, where one has a tool, and CI runs a type checker where the stack has one. | Catch rate at least 40%, plus the static C requirements. |
-| B | | All of C, plus: catch rate at least 60%, established linters and formatters for every significant language, each where one exists, custom-rule support for each production language, conventions enforced at least 50% where it applies, every kind of security scanning covered where it applies, with code scanning for each production language and framework, secrets checked before commit or push (optional), test isolation where it applies, a coverage gate where it applies, a strict type checker where the stack has one, and the checks that caught violations required to merge (optional). |
-| A | | All of B, plus: catch rate at least 85%, conventions enforced at least 80% where it applies, security suppressions checked where it applies, CI-enforced module boundary checks and performance budgets on key paths, each where it applies, a coverage gate at 95% or more where it applies, every excluded untested branch caught where it applies, and every suppressed type error caught where it applies. |
+| C | CI lints and formats every significant language, secret scanning is covered, code scanning is covered for at least one production language, where one has a tool, CI runs a type checker where the stack has one, and dependency updates are documented where it applies. | Catch rate at least 40%, plus the static C requirements. |
+| B | | All of C, plus: catch rate at least 60%, established linters and formatters for every significant language, each where one exists, custom-rule support for each production language, conventions enforced at least 50% where it applies, every kind of security scanning covered where it applies, with code scanning for each production language and framework, secrets checked before commit or push (optional), test isolation where it applies, a coverage gate where it applies, a strict type checker where the stack has one, dependency updates automated for every pinned ecosystem where it applies, and the checks that caught violations required to merge (optional). |
+| A | | All of B, plus: catch rate at least 85%, conventions enforced at least 80% where it applies, security suppressions checked where it applies, CI-enforced module boundary checks and performance budgets on key paths, each where it applies, a coverage gate at 95% or more where it applies, every excluded untested branch caught where it applies, every suppressed type error caught where it applies, and dependency updates shown working where it applies (optional). |
 
 **Coverage fix.** When there's no coverage gate, or it's below 95%, suggest a
 branch-coverage gate on changed code at 95% or more, not a higher overall threshold.
@@ -441,6 +475,16 @@ fake-credential catch and the Guardrails grade, such as "Guardrails D to C" for
 secret or code scanning or "C to B" for the rest. When security suppressions aren't
 checked, name the setting, such as brakeman `--ensure-ignore-notes`, for "Guardrails
 B to A".
+
+**Dependency-update fix.** When updates aren't documented, suggest a short "Updating
+dependencies" section in `AGENTS.md` naming the commands for each pinned ecosystem
+and what to regenerate and commit, such as "edit `mise.toml`, run `mise lock`, commit
+both", for "Guardrails D to C". When an ecosystem has no automation, name the config
+and the ecosystems it's missing, such as "add `github-actions` and `docker` entries to
+`.github/dependabot.yml`" or "add a Renovate config, which also covers `mise.toml`",
+for "Guardrails C to B". When automation is configured, not shown working, suggest
+finding why no update pull request merged, such as failing checks on its pull requests
+or ones left open without review, for "Guardrails B to A".
 
 Whether reviews are required and whether a `CODEOWNERS` file exists are evidence only,
 and don't change the grade. `CODEOWNERS` counts as evidence of review only if review

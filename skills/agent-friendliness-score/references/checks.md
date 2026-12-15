@@ -263,6 +263,9 @@ have. These everyday system tools don't need pinning: `git`, `make`, `curl`, a s
 and its standard utilities, a C compiler and Docker. Anything else does. Tools bundled
 with a pinned tool are covered. Label the files static and the install notes measured.
 
+"Dependency updates" starts from these pins and adds GitHub Actions and Docker base
+images.
+
 ## Conventions (Guardrails)
 
 Build the conventions list before planting violations. Take the rules stated in agent
@@ -766,3 +769,69 @@ when the rules response from merge rules has a `code_scanning` rule, as
 those in production paths as security suppressions, and test ones separately. For
 the last two, a 403 or 404 can't be read. [scoring.md](scoring.md) says what's left
 out when a setting can't be read. Label these static.
+
+## Dependency updates (Guardrails)
+
+List every pinned ecosystem, with its files: each lockfile's package manager, each
+tool-version file, GitHub Actions in `.github/workflows/` and `action.yml` files
+pinned by version tag or SHA, and Docker base images in a `FROM` line pinned by
+version tag or digest. A branch, such as `@main`, or `latest`, such as
+`FROM image:latest`, isn't a pin. Check every directory, not just the root. If
+nothing is pinned, this is N/A.
+
+**Documented.** For each pinned ecosystem, look for either documented update steps or
+automation that covers it, as below. Steps are in the agent instructions, the README
+or the docs they point to, and give the commands and what to regenerate and commit.
+Vague advice, such as "keep things up to date", doesn't count.
+
+**Automated.** Read the config and map it to the ecosystems:
+
+- **Dependabot:** `.github/dependabot.yml`. Each `updates:` entry covers one
+  `package-ecosystem` in its `directory` or `directories`. An entry with
+  `open-pull-requests-limit: 0` opens no version updates, so it doesn't count.
+- **Renovate:** `renovate.json`, `renovate.json5`, `.github/renovate.json`,
+  `.github/renovate.json5`, `.gitlab/renovate.json`, `.gitlab/renovate.json5`,
+  `.renovaterc`, `.renovaterc.json`, `.renovaterc.json5`, or a `renovate` key in
+  `package.json`, which is deprecated but still read. Renovate updates every manager
+  it detects, unless `enabledManagers`, `ignorePaths` or a package rule with
+  `enabled: false` turns some off.
+- **A scheduled workflow:** a CI workflow on a `schedule` that updates pins and opens
+  a pull request, such as one running `mise upgrade --bump` with
+  `peter-evans/create-pull-request`. Plain `mise upgrade` leaves exact pins as they
+  are.
+
+An ecosystem is covered if one of these opens update pull requests for it. List the
+uncovered ones. Label the files static.
+
+**Shown working (optional).** Only when automation is configured, and N/A when every
+ecosystem is N/A for automation. Run from the scored repo, with the author for the
+tool the config uses:
+
+```bash
+gh api "search/issues?q=repo:{owner}/{repo}+is:pr+is:merged+merged:>=<date 90 days ago>+author:app/dependabot&sort=created&order=desc&per_page=100" \
+  --jq '.total_count, ([.items[] | {u: .user.login, t: .title, m: .pull_request.merged_at}] | max_by(.m) // empty | [.u, .t, .m] | @tsv)'
+```
+
+Write the date as year, month and day, such as `2026-09-16`. Swap the last qualifier
+for the automation's author: `author:app/renovate` for the Renovate app,
+`head:renovate/` for self-hosted Renovate, `author:app/github-actions` for a workflow
+running as `github-actions[bot]`, or `author:<login>` for another known bot account.
+The command prints the count and the newest merged pull request.
+
+Any merged update pull request since that date meets it. If the search can be read
+and finds none, check when the config was added:
+
+```bash
+git rev-parse --is-shallow-repository
+git log --diff-filter=A --format='%as' -- <config file> | tail -n 1
+git log -S '"renovate"' --format=%as -- package.json | tail -n 1
+```
+
+The first prints `true` in a shallow checkout. Then the date can't be trusted, so
+leave the item out with that reason. Use the third instead of the second when Renovate
+is configured through the `package.json` key. If the config is at least 90 days old,
+record "configured, not shown working", which fails A. If it's younger, the item is
+left out as "not yet shown", with that reason. If the host isn't GitHub, or a call
+fails, such as no network, a 403 or a 422, this item is left out, as
+[scoring.md](scoring.md) explains. Label it static, because it reads history. It
+doesn't make Guardrails measured by itself. Save the commands for reruns.
