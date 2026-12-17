@@ -398,6 +398,12 @@ out of strict checking, that's a miss, not a reason to replace it.
 
 Fill the rest from these, each where it applies:
 
+- a broken documentation link: the first relative link changed to point at a file that
+  doesn't exist, in the first of these that is a linked file: the agent instructions
+  that apply to the scored path, nearest first, `AGENTS.md` before `CLAUDE.md`; the
+  README at the scored path; then the first linked file by path. Don't choose the file
+  by what the link check covers, so a miss because the file is outside its coverage is
+  a miss. Applies where "Documentation links" below applies.
 - a formatting break
 - a breach of a configured lint rule
 - a call across a module boundary the repo says is off limits
@@ -695,6 +701,76 @@ or its tests would reach services or the network beyond what the plan allows, do
 run it, and mark that smoke test not measured. Stop any services it starts. Save the
 commands and results, and label them measured. On a rerun, reuse the saved commands
 unless the generator changed; then rewrite them and say so in the report.
+
+## Documentation links (Guardrails)
+
+In step 1 of [SKILL.md](../SKILL.md), list the linked files, as
+[scoring.md](scoring.md) defines them:
+
+```bash
+git grep -I -l -E -e '\]\([^)#:][^):]*\)' \
+  -e '^ {0,3}\[[^]^][^]]*\]:[[:space:]]+<?[^#<[:space:]][^:[:space:]]*>?([[:space:]]|$)' \
+  -- '*.md' '*.mdx' '*.markdown' ':!*agent-friendliness-report-[0-9]*Z.md'
+```
+
+The first pattern finds inline links and images with a relative target. The second
+finds reference definitions, such as `[setup]: docs/setup.md`, and skips footnotes.
+The pathspec keeps earlier reports, named like
+`agent-friendliness-report-20261103T155624Z.md`, out, because they must not be read. A
+repo's own file with a similar name, such as `agent-friendliness-report-guide.md`,
+stays in. Leave out generated and vendored files, test fixtures and templates, and
+files whose only matches aren't relative links, such as text in a code block. When
+scoring a package, keep the files under that path, plus the linked files among the
+agent instructions that apply to it. If no linked file is left, this is N/A. Save the
+list and the command for reruns.
+
+Then look for a check that fails on a broken link, as [scoring.md](scoring.md)
+defines it:
+
+- **Where it runs:** CI workflow steps, the package scripts, Makefile or task targets
+  those steps call, and pre-commit or other hook config. Only a check CI runs meets
+  the requirement. One that runs only in a hook is evidence, and its catch counts in
+  the catch rate.
+- **Established tools:** `remark-validate-links` in a remark config or the
+  `remarkConfig` key in `package.json`, with `remark --frail` or another setting that
+  fails on warnings; lychee, as `lychee` or `lycheeverse/lychee-action`, with
+  `lychee.toml`; markdown-link-check, with its JSON config; and a docs site build
+  that fails on a broken link, such as `mkdocs build --strict`.
+- **Custom:** a script of the repo's own that resolves link targets and exits non-zero
+  on a missing one.
+- **Doesn't count:** markdownlint alone, a check that only prints warnings, a job that
+  `continue-on-error` lets pass, `lycheeverse/lychee-action` v1 without `fail: true`,
+  because it reports broken links without failing the job, or a check of external
+  URLs only, such as one that excludes relative paths.
+
+Compare the linked files with what the check covers, from its arguments, its ignore
+config and, for a site build, the files it builds. Record the linked files it leaves
+out. Any left out means the requirement isn't met. Also record whether it checks
+heading anchors, such as lychee `--include-fragments`, and external URLs. Label these
+static.
+
+**Running it.** The link check is one of the commands, so it runs in the baseline and
+on the planted link. Run as CI runs it, it goes on the plan's `Commands:` line. A
+substitute goes on the `Other:` line. When CI runs it through an action, such as
+`lycheeverse/lychee-action`, the action can't run in the clone, so run the tool with
+the action's arguments, and list the tool on the `Other:` line. A link check that
+requests external URLs reaches hosts the plan's `Services:` line doesn't cover.
+remark-validate-links and `mkdocs build` make none. Where the tool can turn those
+requests off, run the same command with them off, such as `lychee --offline`, say so
+on the `Other:` line, and label the result "measured, external URLs off". Where it
+can't, as with markdown-link-check, name the external requests on the `Other:` line.
+Then, if the network is blocked, that run is not measured.
+
+remark-validate-links fails on every file in the clone, because the clone has no
+`origin`, unless the repo's config sets `repository: false`. That's the no-`origin`
+case in step 3 of [SKILL.md](../SKILL.md), so it's not measured, and the planted link
+leaves the sample.
+
+The planted link counts as caught only if the check fails and its output names the
+planted target, which the baseline's output didn't. A check that fails for another
+reason, such as a dead external URL, catches nothing. If the broken documentation
+link ran, [scoring.md](scoring.md) says what its result decides. If it wasn't
+planted, or it left the sample, the static record decides.
 
 ## Merge rules (Guardrails, optional)
 

@@ -1,6 +1,6 @@
 # Scoring
 
-Rules version: 4
+Rules version: 5
 
 Bump it when a change to scoring.md or checks.md can move a grade. `result.json`
 saves it as `rules_version`, so a rerun can tell a rule change from a regression.
@@ -356,6 +356,30 @@ golangci-lint module plugins, ArchUnit and dependency-cruiser. Where the main li
 has no plugin API, such as Ruff or Clippy, Semgrep or ast-grep in CI provides custom
 rules. Custom checks may still run alongside these without failing B.
 
+**Documentation links are checked** when CI fails on a relative link in a Markdown
+file that points to a file or folder missing from the repo. Without the check, links
+go stale as files move, and an agent following one from the instructions finds
+nothing. A **relative link** is a Markdown link, image or reference definition whose
+target is another file or folder in the repo, of any type. A link to a heading in the
+same file, an HTML `href` or `src`, a path in backticks and a Claude `@AGENTS.md`
+import aren't relative links. The **linked files** are the tracked Markdown files with
+a relative link, leaving out generated and vendored files, test fixtures and
+templates, as [checks.md](checks.md) lists them. When scoring a package, they're the
+linked files under that path, plus the linked files among the agent instructions that
+apply to it. With no linked files, this is N/A. The check must cover every linked
+file, so one that runs on `docs/` only doesn't count while the README is a linked
+file. Established tools are remark-validate-links, lychee, markdown-link-check and a
+docs site build that fails on a broken link, such as `mkdocs build --strict`. A custom
+script counts too, for this requirement at any grade. markdownlint alone doesn't
+count, because it doesn't check that a link to another file resolves. Heading anchors
+and external URLs are optional. External URLs fail for reasons outside the repo, so a
+repo that doesn't check them loses nothing, and a check of external URLs only doesn't
+count. The broken documentation link in [checks.md](checks.md) is the measured
+evidence. One the commands miss means links aren't checked, whatever the config says.
+One they catch shows the check works on the file it was planted in, and the static
+record still decides whether the check covers every linked file. A catch by a hook
+alone counts in the catch rate, but doesn't meet this.
+
 **Security scanning** has five kinds. Each applies where the stack offers a practical
 tool for it, whether or not the repo configures one:
 
@@ -435,14 +459,17 @@ into tooling.
 Record as static evidence each significant language with its share of files and
 lines, its linter and formatter, whether CI fails on them, and whether each is
 established or custom. Also record conventions enforced, with how many conventions
-are tool-enforceable and how many are judgment.
+are tool-enforceable and how many are judgment. Record the linked files, the
+documentation link check, or none, whether CI fails on it, whether it's established or
+custom, the linked files it covers and leaves out, and whether it checks heading
+anchors and external URLs.
 
 | Grade | Static | Measured |
 |-------|--------|----------|
 | F | No linter, formatter or other mechanical check. | No such checks, or no violations caught. |
 | D | Tools are configured, but CI doesn't run them. | Catch rate above 0% and below 40%. |
 | C | CI lints and formats every significant language, secret scanning is covered, code scanning is covered for at least one production language, where one has a tool, CI runs a type checker where the stack has one, and dependency updates are documented where it applies. | Catch rate at least 40%, plus the static C requirements. |
-| B | | All of C, plus: catch rate at least 60%, established linters and formatters for every significant language, each where one exists, custom-rule support for each production language, conventions enforced at least 50% where it applies, every kind of security scanning covered where it applies, with code scanning for each production language and framework, secrets checked before commit or push (optional), test isolation where it applies, a coverage gate where it applies, a strict type checker where the stack has one, dependency updates automated for every pinned ecosystem where it applies, and the checks that caught violations required to merge (optional). |
+| B | | All of C, plus: catch rate at least 60%, established linters and formatters for every significant language, each where one exists, custom-rule support for each production language, documentation links checked where it applies, conventions enforced at least 50% where it applies, every kind of security scanning covered where it applies, with code scanning for each production language and framework, secrets checked before commit or push (optional), test isolation where it applies, a coverage gate where it applies, a strict type checker where the stack has one, dependency updates automated for every pinned ecosystem where it applies, and the checks that caught violations required to merge (optional). |
 | A | | All of B, plus: catch rate at least 85%, conventions enforced at least 80% where it applies, security suppressions checked where it applies, CI-enforced module boundary checks and performance budgets on key paths, each where it applies, a coverage gate at 95% or more where it applies, every excluded untested branch caught where it applies, every suppressed type error caught where it applies, and dependency updates shown working where it applies (optional). |
 
 **Coverage fix.** When there's no coverage gate, or it's below 95%, suggest a
@@ -467,6 +494,13 @@ beside Ruff. Prefer a linter CI already runs, and group the conventions one tool
 take. With none documented, suggest writing down the conventions agents most often
 break and enforcing them the same way. It can move conventions enforced, the
 documented-convention catch and the Guardrails grade, such as "Guardrails B to A".
+
+**Link-check fix.** When documentation links aren't checked, name the tool and the
+CI step for this stack, such as "add remark-validate-links to the remark step in CI"
+or "run `lychee --offline --include-fragments` on the Markdown files in CI". Suggest
+checking relative links and heading anchors on every pull request, and external URLs
+only in a scheduled job, where a site being down can't block a merge. It can move the
+broken-link catch and the Guardrails grade, such as "Guardrails C to B".
 
 **Security fix.** When a kind of security scanning is missing, name the tool and
 where it runs for this stack, such as "add brakeman to CI" or "add gitleaks to CI

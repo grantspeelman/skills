@@ -142,11 +142,14 @@ Note the duplication tool the same way, with the paths its config ignores. Note 
 type checker, whether it's strict and whether CI fails on it. List the significant
 languages, as [references/scoring.md](references/scoring.md) defines them, with the
 linter and formatter CI runs for each, and whether each is established or custom.
-Note the security scanners for each kind scoring.md lists, in CI and in documented
-hooks, and whether a hook scans for secrets before commit or push. Note what the repo
-pins, by ecosystem, the documented steps for updating it, and any Dependabot, Renovate
-or scheduled update workflow, with the ecosystems it covers, as "Dependency updates"
-in [references/checks.md](references/checks.md) says. Find the common
+List the linked files, and note any check that fails on a broken link, with the linked
+files it covers and whether it requests external URLs, as "Documentation links" in
+[references/checks.md](references/checks.md) says. Note the security scanners for each
+kind scoring.md lists, in CI and in documented hooks, and whether a hook scans for
+secrets before commit or push. Note what the repo pins, by ecosystem, the documented
+steps for updating it, and any Dependabot, Renovate or scheduled update workflow, with
+the ecosystems it covers, as "Dependency updates" in
+[references/checks.md](references/checks.md) says. Find the common
 file types, as "Generators" in [references/checks.md](references/checks.md) says, with
 each one's generator and documented example. Read the docs and agent instructions;
 step 4 builds the conventions list from them. Note the practices docs, any practices
@@ -198,7 +201,8 @@ Other:        npx jscpd for duplication; diff-cover for the changed-code coverag
               gate; read-only gh calls for CI history, review comments, merge
               rules, security settings and merged update pull requests;
               documented pre-commit hook with gitleaks, for violations the
-              commands miss; bin/rails generate for the repo's service
+              commands miss; lychee --offline for the docs link check, with
+              external URLs off; bin/rails generate for the repo's service
               generator, then lint and tests on the output; the PostToolUse
               hook (rubocop) and lefthook pre-commit, timed
 Access:       save folder ok, temp ok, network ok, gh ok
@@ -295,9 +299,9 @@ it. A gap in this run's measurement isn't a fix either, so "install jscpd" or "m
 to GitHub Actions" can't rank. List those gaps as ceilings in the evidence. A fix
 must also pass the evidence filter in
 [references/scoring.md](references/scoring.md), and, when a coverage, type-check,
-lint-rule, security, dependency-update, duplication, generator, hook or practices
-fix ranks, use the form scoring.md gives. Don't apply any fix. This skill only
-reports.
+lint-rule, link-check, security, dependency-update, duplication, generator, hook or
+practices fix ranks, use the form scoring.md gives. Don't apply any fix. This skill
+only reports.
 
 ## 8. Report, save and clean up
 
@@ -376,8 +380,10 @@ from step 4. They are what reruns compare against:
 - `result.json`: commit, date, `rules_version`, each category's grade as a letter and
   as points (A 20 to F 0), whether each category is measured, raw metrics, the merge
   state (required, not required or left out), push protection (on, off or left out),
-  the dependency-update level (N/A, none, documented, automated or shown working),
-  the pinned and uncovered ecosystems, and the newest merged update pull request,
+  the documentation link check (N/A, none, or the tool, established or custom, with
+  whether CI fails on it, the linked files and the ones it leaves out), the
+  dependency-update level (N/A, none, documented, automated or shown working), the
+  pinned and uncovered ecosystems, and the newest merged update pull request,
   "configured, not shown working", or left out with the reason, the test isolation
   result, setup findings, questions added, removed or replaced, the practices routing
   and learning capture results, who wrote the bugs, the result for each patch, the
