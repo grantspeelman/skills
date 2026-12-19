@@ -30,6 +30,12 @@ usual.
 can answer "if this is missing, what goes wrong for an agent?". A license, code of
 conduct, stale-issue bot or label automation has no clear answer, so it doesn't count.
 
+**Fix forms.** Most categories below give the form their fixes take. The grade change
+a form gives, such as "Guardrails C to B", is the most that fix can claim. Step 7 of
+[SKILL.md](../SKILL.md) decides what it does claim: the grade change only when the fix
+removes the last blocker for that grade, and otherwise the metric it moves, such as
+the catch rate, with how many blockers it removes.
+
 To pick the grade:
 
 1. If F's condition holds, grade F.
@@ -94,6 +100,10 @@ hotspots.
 | A | | Catch rate at least 85%, from at least 8 valid bugs, a missing permission check caught where one applies, and at most 1 of the sample self-confirming. |
 
 Coverage is low-weight evidence, and a high number doesn't raise the grade.
+
+When this machine couldn't run one of the commands, the catch rate covers only the
+code the commands that ran exercise, as [checks.md](checks.md) says. The evidence
+lists that command as not measured, and names the files the run couldn't cover.
 
 A mutation score the repo already reports, from a run in the last 30 days, is
 supporting evidence. If it disagrees with the catch rate, report both, and the
@@ -500,7 +510,8 @@ CI step for this stack, such as "add remark-validate-links to the remark step in
 or "run `lychee --offline --include-fragments` on the Markdown files in CI". Suggest
 checking relative links and heading anchors on every pull request, and external URLs
 only in a scheduled job, where a site being down can't block a merge. It can move the
-broken-link catch and the Guardrails grade, such as "Guardrails C to B".
+broken-link catch, the Guardrails catch rate and the Guardrails grade, such as
+"Guardrails C to B".
 
 **Security fix.** When a kind of security scanning is missing, name the tool and
 where it runs for this stack, such as "add brakeman to CI" or "add gitleaks to CI
