@@ -26,10 +26,9 @@ One they catch shows the check works on the file it was planted in, and the stat
 record still decides whether the check covers every linked file. A catch by a hook
 alone counts in the catch rate, but doesn't meet this.
 
-Record the linked files, the
-documentation link check, or none, whether CI fails on it, whether it's established or
-custom, the linked files it covers and leaves out, and whether it checks heading
-anchors and external URLs.
+Record as static evidence the linked files, the documentation link check, or none,
+whether CI fails on it, whether it's established or custom, the linked files it covers
+and leaves out, and whether it checks heading anchors and external URLs.
 
 ## Checking
 

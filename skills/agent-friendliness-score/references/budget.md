@@ -1,4 +1,4 @@
-# Measured checks
+# Running the measured checks
 
 Step 4 of [SKILL.md](../SKILL.md) sets the order. `sandbox` means
 `bash <skill folder>/scripts/sandbox.sh`, with the absolute path, as in

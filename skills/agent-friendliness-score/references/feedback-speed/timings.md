@@ -4,7 +4,8 @@
   second was skipped. Record install time separately.
 - **One test file:** time a typical file, using the documented way if there is one.
 - **Relevant tests:** take a production file from the hotspots and time the tests
-  covering it, skipping files this run can't cover. If the repo can't run only those,
+  covering it, skipping files this run can't cover, both as "Writing them" in
+  [seeded-bugs.md](../verification/seeded-bugs.md) lists them. If the repo can't run only those,
   this time is the full run.
 - **Local flakes:** tests that differed across the two baselines.
 

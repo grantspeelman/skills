@@ -50,9 +50,9 @@ Read these before scoring. They are part of this procedure:
   [security settings](references/guardrails/security-settings.md) and
   [dependency updates](references/guardrails/dependency-updates.md).
 
-Each category's `scoring.md` holds its grade table, static evidence and fixes. The
-other files in its folder say how to run each measured check, with the grading rules
-that apply only to that check.
+Each category's `scoring.md` holds its grade table, plus the evidence and fixes shared
+across the category. The other files in its folder say how to run each measured check,
+with the definitions, evidence and fix that concern only that check.
 
 `scripts/sandbox.sh`, beside this file, manages the throwaway clone. Use it for
 every action on the clone, by absolute path, from inside the scored repo:

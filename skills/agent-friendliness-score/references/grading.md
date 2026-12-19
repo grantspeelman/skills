@@ -75,7 +75,7 @@ measured beats static. An overall gate rarely catches one small change, which is
 the coverage and duplication fixes are gates on changed code.
 
 **Suppressions** are comments and config entries that silence a check, such as
-coverage exclusions or type-check escape hatches. Each section names its markers.
+coverage exclusions or type-check escape hatches. Each category's `scoring.md` names its markers.
 Count them per 1,000 lines of production code, leaving out generated, vendored and
 test code, and save the searches for reruns. Suppressions are **checked** when a new
 one fails a check unless it gives a reason, or needs a required review, such as

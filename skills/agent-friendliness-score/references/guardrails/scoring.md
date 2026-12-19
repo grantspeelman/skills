@@ -102,7 +102,8 @@ A kind is **covered** when CI fails on the tool's findings. Dependabot alerts co
 dependencies when on. A scanner whose results only go to GitHub code scanning, through
 default setup or a workflow (CodeQL, or any SARIF upload), covers code scanning only
 when the rules response has a `code_scanning` rule. Both are read as in
-[security-settings.md](security-settings.md). A fake credential the commands miss means secret scanning
+[security-settings.md](security-settings.md), the rules from
+[merge-rules.md](merge-rules.md). A fake credential the commands miss means secret scanning
 isn't covered, whatever the config says, and one they catch means it is. A catch by a
 hook alone counts only towards secrets checked before commit or push. A kind with no
 tool is not covered, unless the host is GitHub and the read that could cover it
@@ -132,6 +133,11 @@ Record as static evidence each significant language with its share of files and
 lines, its linter and formatter, whether CI fails on them, and whether each is
 established or custom. Also record conventions enforced, with how many conventions
 are tool-enforceable and how many are judgment.
+
+"Documentation links checked" is defined under "Grading" in
+[documentation-links.md](documentation-links.md), and dependency updates
+"documented", "automated" and "shown working" under "Grading" in
+[dependency-updates.md](dependency-updates.md).
 
 | Grade | Static | Measured |
 |-------|--------|----------|

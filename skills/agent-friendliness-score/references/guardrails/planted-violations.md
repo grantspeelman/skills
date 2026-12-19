@@ -57,7 +57,8 @@ Write each required type so only the check it targets can fail:
   trufflehog `--only-verified`, can never flag an invented key, so the fake
   credential leaves the sample, and coverage falls back to the config.
 - The copied code passes lint, formatting, type checks and the existing tests. Only
-  a duplication check may fail. Copy from a hotspot, and route one call site the
+  a duplication check may fail. Copy from a hotspot, as
+  [seeded-bugs.md](../verification/seeded-bugs.md) lists them, and route one call site the
   existing tests already reach through the copy, picking one where the original stays
   covered by other tests, so behaviour and test results stay the same. Leave no
   unused code, and no new uncovered lines where possible. Before planting, confirm
