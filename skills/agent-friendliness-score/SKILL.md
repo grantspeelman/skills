@@ -223,8 +223,9 @@ git grep -n -I -o -i -E '[a-z+]+://[^[:space:]"'\'']+|[a-z_]*(host|endpoint|data
 
 ## 2. Show the plan and confirm once
 
-Read first, for the hooks and tools the plan lists:
+Read first, for the time estimate and the hooks and tools the plan lists:
 [feedback-speed/scoring.md](references/feedback-speed/scoring.md),
+[timings.md](references/feedback-speed/timings.md),
 [feedback-hooks.md](references/feedback-speed/feedback-hooks.md),
 [planted-violations.md](references/guardrails/planted-violations.md) and
 [consistency-counts.md](references/consistency/consistency-counts.md).
