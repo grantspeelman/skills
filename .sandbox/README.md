@@ -469,8 +469,8 @@ installs the same ones:
 
 | Tool | Why |
 |---|---|
-| ShellCheck | Lints the skills' bash scripts; the smoke test and CI run it |
-| gitleaks | Scans commits for secrets before they're pushed; CI scans the full history too |
+| ShellCheck | Lints the skills' bash scripts; the smoke test, CI and the Claude Code Stop hook (`.claude/hooks/stop-checks.sh`, on the changed files) run it |
+| gitleaks | Scans commits for secrets before they're pushed; the Stop hook scans the changed files, and CI the full history too |
 
 Their versions are in [`mise.toml`](../mise.toml).
 
