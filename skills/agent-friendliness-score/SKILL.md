@@ -27,9 +27,32 @@ If the user named a package or path, score that. Otherwise score the whole repo.
 
 Read these before scoring. They are part of this procedure:
 
-- [references/checks.md](references/checks.md): how to run each measured check.
-- [references/scoring.md](references/scoring.md): what each grade means, and
-  when the report says "Not proven".
+- [references/grading.md](references/grading.md): the rules version, how any
+  category is graded, and when the report says "Not proven".
+- [references/budget.md](references/budget.md): what "sandbox" and "Commands" mean,
+  and how to stay inside the time budget.
+- Verification: [scoring](references/verification/scoring.md) and
+  [seeded bugs](references/verification/seeded-bugs.md).
+- Feedback speed: [scoring](references/feedback-speed/scoring.md),
+  [timings](references/feedback-speed/timings.md),
+  [feedback hooks](references/feedback-speed/feedback-hooks.md) and
+  [reproducible setup](references/feedback-speed/reproducible-setup.md).
+- Context: [scoring](references/context/scoring.md) and
+  [fresh-agent checks](references/context/fresh-agent-checks.md).
+- Consistency: [scoring](references/consistency/scoring.md),
+  [consistency counts](references/consistency/consistency-counts.md) and
+  [generators](references/consistency/generators.md).
+- Guardrails: [scoring](references/guardrails/scoring.md),
+  [conventions](references/guardrails/conventions.md),
+  [planted violations](references/guardrails/planted-violations.md),
+  [documentation links](references/guardrails/documentation-links.md),
+  [merge rules](references/guardrails/merge-rules.md),
+  [security settings](references/guardrails/security-settings.md) and
+  [dependency updates](references/guardrails/dependency-updates.md).
+
+Each category's `scoring.md` holds its grade table, static evidence and fixes. The
+other files in its folder say how to run each measured check, with the grading rules
+that apply only to that check.
 
 `scripts/sandbox.sh`, beside this file, manages the throwaway clone. Use it for
 every action on the clone, by absolute path, from inside the scored repo:
@@ -73,20 +96,21 @@ mistakes and a damaged state file, nothing stronger.
   report. `sandbox run` unsets variables whose names look like credentials. That
   goes by name, so it can miss some, and tests can still read files in the home
   directory. If tests need a credential, "When the baseline fails" in
-  [references/checks.md](references/checks.md) says how to score it, unless the user
-  gives a value that's safe for testing. Pass that with
+  [references/verification/seeded-bugs.md](references/verification/seeded-bugs.md)
+  says how to score it, unless the user gives a value that's safe for testing. Pass that with
   `sandbox run -- env NAME=value <command>`.
 - If tests appear to reach production or shared services, stop and ask before
   running anything. Do the same if a run does something the plan didn't cover.
 - If the search in step 1 flags a production or possibly shared service, that's a
   Guardrails finding, labelled static, so name it in the plan. A clearly local
   default, such as Postgres from the repo's compose file, passes with no question,
-  and [references/scoring.md](references/scoring.md) covers a service with no default.
-  With no default, the grade comes from
-  [references/scoring.md](references/scoring.md), whatever the user answers. To run,
-  never inherit a value: name the variable in the plan, and pass a safe value from the
+  and [references/guardrails/scoring.md](references/guardrails/scoring.md) covers a
+  service with no default. With no default, the grade comes from
+  [references/guardrails/scoring.md](references/guardrails/scoring.md), whatever the
+  user answers. To run, never inherit a value: name the variable in the plan, and pass a safe value from the
   user with `sandbox run -- env NAME=value`, or clear it with `env -u NAME`. With no
-  safe value, "When the baseline fails" in [references/checks.md](references/checks.md)
+  safe value, "When the baseline fails" in
+  [references/verification/seeded-bugs.md](references/verification/seeded-bugs.md)
   says how to score it. If you can't tell whether a service is shared, ask rather than
   assume. Test isolation then has one of three results:
   - The user confirms nothing reaches production or shared services: it passes.
@@ -140,31 +164,34 @@ runs. Note the coverage tool and its config: whether branch coverage is on, the
 threshold, whether CI fails on it, and whether it applies overall or to changed code.
 Note the duplication tool the same way, with the paths its config ignores. Note the
 type checker, whether it's strict and whether CI fails on it. List the significant
-languages, as [references/scoring.md](references/scoring.md) defines them, with the
-linter and formatter CI runs for each, and whether each is established or custom.
+languages, as [references/guardrails/scoring.md](references/guardrails/scoring.md)
+defines them, with the linter and formatter CI runs for each, and whether each is established or custom.
 List the linked files, and note any check that fails on a broken link, with the linked
-files it covers and whether it requests external URLs, as "Documentation links" in
-[references/checks.md](references/checks.md) says. Note the security scanners for each
-kind scoring.md lists, in CI and in documented hooks, and whether a hook scans for
-secrets before commit or push. Note what the repo pins, by ecosystem, the documented
+files it covers and whether it requests external URLs, as
+[references/guardrails/documentation-links.md](references/guardrails/documentation-links.md)
+says. Note the security scanners for each kind
+[references/guardrails/scoring.md](references/guardrails/scoring.md) lists, in CI and
+in documented hooks, and whether a hook scans for secrets before commit or push. Note what the repo pins, by ecosystem, the documented
 steps for updating it, and any Dependabot, Renovate or scheduled update workflow, with
-the ecosystems it covers, as "Dependency updates" in
-[references/checks.md](references/checks.md) says. Find the common
-file types, as "Generators" in [references/checks.md](references/checks.md) says, with
+the ecosystems it covers, as
+[references/guardrails/dependency-updates.md](references/guardrails/dependency-updates.md)
+says. Find the common file types, as
+[references/consistency/generators.md](references/consistency/generators.md) says, with
 each one's generator and documented example. Read the docs and agent instructions;
 step 4 builds the conventions list from them. Note the practices docs, any practices
-index and the documented process for adding a practice, as scoring.md defines them.
+index and the documented process for adding a practice, as
+[references/context/scoring.md](references/context/scoring.md) defines them.
 List the external docs the instructions name as documentation, with each one's URL or
 MCP server name, in the order they're linked. That's the allowlist for "External
-docs" in [references/checks.md](references/checks.md). Leave out the repo's own
-hosting pages, such as its code, pull requests, issues, releases and wiki history,
+docs" in [references/context/fresh-agent-checks.md](references/context/fresh-agent-checks.md).
+Leave out the repo's own hosting pages, such as its code, pull requests, issues, releases and wiki history,
 because they can show more than the scored commit. Note whether the working tree has
 uncommitted changes, because only the commit gets scored.
 
 Look for services the tests may touch: Docker Compose files, database and queue
 config, required environment variables, and HTTP calls without a stub library. This
 search is the static evidence for test isolation in
-[references/scoring.md](references/scoring.md).
+[references/guardrails/scoring.md](references/guardrails/scoring.md).
 
 Run `sandbox find-report-folder`, passing the package path if there is one, for the
 plan's report location.
@@ -227,11 +254,11 @@ with `sandbox check-report-folder`, and ask again if it's refused.
 If this machine can't run one of CI's test, lint or typecheck commands, such as one
 that needs a Docker daemon it lacks, list it on the `Commands:` line as "Not run:",
 with what's missing. "A command that can't run" in
-[references/checks.md](references/checks.md) says how that's scored, and "Writing
-them" there keeps seeded bugs out of the files only that command exercises.
+[references/verification/seeded-bugs.md](references/verification/seeded-bugs.md) says
+how that's scored, and "Writing them" there keeps seeded bugs out of the files only that command exercises.
 
 Estimate time from CI history when you can, otherwise say "unknown". The budget is
-the limit, and [references/checks.md](references/checks.md) says how to stay inside
+the limit, and [references/budget.md](references/budget.md) says how to stay inside
 it without asking again. If the user declines, stop. If they change something,
 follow it.
 
@@ -252,18 +279,20 @@ Install dependencies with `sandbox run`, the way the repo documents. If a privat
 dependency needs a credential, the plan can list `sandbox run --keep NAME`, for the
 install only. Then run `sandbox settle`, even if install changed nothing or failed.
 `apply` and `capture` refuse to run until you have. Note what the install needed, as
-"Reproducible setup" in [references/checks.md](references/checks.md) says.
+[references/feedback-speed/reproducible-setup.md](references/feedback-speed/reproducible-setup.md)
+says.
 
 If install fails, follow "When the baseline fails" in
-[references/checks.md](references/checks.md). Setup warns about submodules, Git
-LFS and shallow history. A check that fails only because the clone has no
+[references/verification/seeded-bugs.md](references/verification/seeded-bugs.md).
+Setup warns about submodules, Git LFS and shallow history. A check that fails only because the clone has no
 `origin`, such as a script using `origin/main`, is "not measured". Coverage gates
-on changed code are the exception: [references/checks.md](references/checks.md)
+on changed code are the exception:
+[references/guardrails/planted-violations.md](references/guardrails/planted-violations.md)
 evaluates them locally.
 
 ## 4. Run the measured checks
 
-Run these in order, as [references/checks.md](references/checks.md) describes:
+Run these in order, as the check files in `references/` describe:
 
 1. Have a fresh agent write the seeded bugs.
 2. Run the baseline.
@@ -284,14 +313,15 @@ That's a measured result, an F for Verification.
 ## 5. Read the rest of the static evidence
 
 Read any earlier report for this repo, and any tests you haven't read yet. Collect
-the static evidence each category in [references/scoring.md](references/scoring.md)
-asks for, including the counts of coverage exclusions, type-check escape hatches,
+the static evidence each category's `scoring.md` and check files in `references/`
+ask for, including the counts of coverage exclusions, type-check escape hatches,
 and security and duplication suppressions, and which check enforces each
 tool-enforceable convention.
 
 ## 6. Grade
 
-Apply [references/scoring.md](references/scoring.md). Label every piece of evidence
+Apply [references/grading.md](references/grading.md), each category's `scoring.md`
+and the grading rules in its check files. Label every piece of evidence
 **static** or **measured**.
 
 ## 7. Choose the top three fixes
@@ -305,10 +335,10 @@ of mistake. "Add tests for these ten patches" only games the rerun, so don't sug
 it. A gap in this run's measurement isn't a fix either, so "install jscpd" or "move
 to GitHub Actions" can't rank. List those gaps as ceilings in the evidence. A fix
 must also pass the evidence filter in
-[references/scoring.md](references/scoring.md), and, when a coverage, type-check,
+[references/grading.md](references/grading.md), and, when a coverage, type-check,
 lint-rule, link-check, security, dependency-update, duplication, generator, hook or
-practices fix ranks, use the form scoring.md gives. Don't apply any fix. This skill
-only reports.
+practices fix ranks, use the form its category's `scoring.md` or check file gives.
+Don't apply any fix. This skill only reports.
 
 ## 8. Report, save and clean up
 
@@ -362,12 +392,13 @@ practices routing or learning capture when either was missed. The notes are a ce
 with what it blocks, such as `(ceiling: rules match not measured)`, `(static only)`,
 `(low confidence)` and, for Verification, what the run couldn't cover, such as `(not
 covered: 3 hotspot files, docker smoke test not run)`. Show that last note when files
-this run can't cover, as [references/checks.md](references/checks.md) defines them,
-were left out of the seeded bugs. Consistency is always low confidence. A static-only
+this run can't cover, as
+[references/verification/seeded-bugs.md](references/verification/seeded-bugs.md)
+defines them, were left out of the seeded bugs. Consistency is always low confidence. A static-only
 category goes no higher than C, and its Evidence heading shows it with the grade, such
 as `C (static only)`.
 
-If [references/scoring.md](references/scoring.md) calls for a "Not proven" line,
+If [references/grading.md](references/grading.md) calls for a "Not proven" line,
 put it straight under the card, before "This skill is a work in progress.", such as
 "Not proven: Verification was not measured, so the repo's ability to catch a wrong
 change is unknown."
@@ -379,7 +410,7 @@ each 5 points is one grade step: 20 is A, 15 B, 10 C, 5 D and 0 F. A static-only
 category was out of 10: 10 is C, 5 is D and 0 is F.
 
 If the previous run's `rules_version` differs from the "Rules version" at the top of
-[references/scoring.md](references/scoring.md), or it has none, as with every older
+[references/grading.md](references/grading.md), or it has none, as with every older
 run, say once in "Since the last run" that the rules changed since the last run, so a
 lower grade isn't read as a regression. Also say when an external doc changed since
 the last run, by its last-edited time or revision. Also say when the commands not run
