@@ -25,7 +25,7 @@ already reports counts as evidence.
 
 If the user named a package or path, score that. Otherwise score the whole repo.
 
-Read these before scoring. They are part of this procedure:
+These files are part of this procedure:
 
 - [references/grading.md](references/grading.md): the rules version, how any
   category is graded, and when the report says "Not proven".
@@ -53,6 +53,13 @@ Read these before scoring. They are part of this procedure:
 Each category's `scoring.md` holds its grade table, plus the evidence and fixes shared
 across the category. The other files in its folder say how to run each measured check,
 with the definitions, evidence and fix that concern only that check.
+
+Read [grading.md](references/grading.md), [budget.md](references/budget.md),
+[verification/seeded-bugs.md](references/verification/seeded-bugs.md) and
+[guardrails/scoring.md](references/guardrails/scoring.md) before step 1, because the
+rules for the whole run rely on them. Read every other file at the start of the step
+that names it, under "Read first" or in brackets beside a step 4 item, so each step
+holds only what it uses. A file read once stays read for later steps.
 
 `scripts/sandbox.sh`, beside this file, manages the throwaway clone. Use it for
 every action on the clone, by absolute path, from inside the scored repo:
@@ -141,6 +148,15 @@ mistakes and a damaged state file, nothing stronger.
 
 ## 1. Read the repo
 
+Read first, for the definitions this step uses:
+[documentation-links.md](references/guardrails/documentation-links.md),
+[dependency-updates.md](references/guardrails/dependency-updates.md),
+[consistency/scoring.md](references/consistency/scoring.md),
+[generators.md](references/consistency/generators.md),
+[context/scoring.md](references/context/scoring.md) and
+[fresh-agent-checks.md](references/context/fresh-agent-checks.md), for its external
+docs rules.
+
 Read-only. Run `sandbox preflight`, adding the URL of any package registry this
 stack needs. It exits 3 if the repo has no commits. Stop there and say why. Exit 1
 means the run can't save its work, as described under Blocked access below.
@@ -207,6 +223,12 @@ git grep -n -I -o -i -E '[a-z+]+://[^[:space:]"'\'']+|[a-z_]*(host|endpoint|data
 
 ## 2. Show the plan and confirm once
 
+Read first, for the hooks and tools the plan lists:
+[feedback-speed/scoring.md](references/feedback-speed/scoring.md),
+[feedback-hooks.md](references/feedback-speed/feedback-hooks.md),
+[planted-violations.md](references/guardrails/planted-violations.md) and
+[consistency-counts.md](references/consistency/consistency-counts.md).
+
 Show one plan and wait for one confirmation:
 
 ```text
@@ -271,6 +293,8 @@ those checks as not measured.
 
 ## 3. Set up
 
+Read first: [reproducible-setup.md](references/feedback-speed/reproducible-setup.md).
+
 Run `sandbox setup`, passing the package path as the scope if there is one. It
 prints the `sandbox` clone path, the commit, the `save_dir` and the `previous_run`.
 Run `sandbox paths` if you need them again.
@@ -292,25 +316,40 @@ evaluates them locally.
 
 ## 4. Run the measured checks
 
-Run these in order, as the check files in `references/` describe:
+Run these in order, as the files named in brackets describe. Read any of them you
+haven't read yet before starting the item:
 
-1. Have a fresh agent write the seeded bugs.
-2. Run the baseline.
-3. Time one test file, the relevant tests and the feedback hooks.
-4. Run the seeded bugs.
-5. Build the conventions list, with review history from `gh` if available.
-6. Run the planted violations.
-7. Run the two fresh-agent checks.
-8. Run the consistency counts.
-9. Run the generator smoke tests.
+1. Have a fresh agent write the seeded bugs
+   ([seeded-bugs.md](references/verification/seeded-bugs.md)).
+2. Run the baseline ([seeded-bugs.md](references/verification/seeded-bugs.md)).
+3. Time one test file, the relevant tests and the feedback hooks
+   ([timings.md](references/feedback-speed/timings.md) and
+   [feedback-hooks.md](references/feedback-speed/feedback-hooks.md)).
+4. Run the seeded bugs ([seeded-bugs.md](references/verification/seeded-bugs.md)).
+5. Build the conventions list, with review history from `gh` if available
+   ([conventions.md](references/guardrails/conventions.md)).
+6. Run the planted violations
+   ([planted-violations.md](references/guardrails/planted-violations.md)).
+7. Run the two fresh-agent checks
+   ([fresh-agent-checks.md](references/context/fresh-agent-checks.md)).
+8. Run the consistency counts
+   ([consistency-counts.md](references/consistency/consistency-counts.md)).
+9. Run the generator smoke tests ([generators.md](references/consistency/generators.md)).
 10. Read CI history, merge rules, security settings and merged dependency-update pull
-    requests with `gh`, if available.
+    requests with `gh`, if available ([timings.md](references/feedback-speed/timings.md),
+    [merge-rules.md](references/guardrails/merge-rules.md),
+    [security-settings.md](references/guardrails/security-settings.md) and
+    [dependency-updates.md](references/guardrails/dependency-updates.md)).
 
 Run `sandbox restore` between changes to the clone. Don't use bare git commands
 to restore. If there are no tests, skip items 1 to 4 and carry on with the rest.
 That's a measured result, an F for Verification.
 
 ## 5. Read the rest of the static evidence
+
+Read first: [verification/scoring.md](references/verification/scoring.md), and every
+other file in `references/` not read yet, such as one for a check that was skipped or
+couldn't run. Steps 5 to 8 rely on all of them.
 
 Read any earlier report for this repo, and any tests you haven't read yet. Collect
 the static evidence each category's `scoring.md` and check files in `references/`
@@ -321,7 +360,8 @@ tool-enforceable convention.
 ## 6. Grade
 
 Apply [references/grading.md](references/grading.md), each category's `scoring.md`
-and the grading rules in its check files. Label every piece of evidence
+and the grading rules in its check files, all read by step 5, whether or not their
+check ran. Label every piece of evidence
 **static** or **measured**.
 
 ## 7. Choose the top three fixes
