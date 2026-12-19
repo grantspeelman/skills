@@ -142,11 +142,14 @@ Note the duplication tool the same way, with the paths its config ignores. Note 
 type checker, whether it's strict and whether CI fails on it. List the significant
 languages, as [references/scoring.md](references/scoring.md) defines them, with the
 linter and formatter CI runs for each, and whether each is established or custom.
-Note the security scanners for each kind scoring.md lists, in CI and in documented
-hooks, and whether a hook scans for secrets before commit or push. Note what the repo
-pins, by ecosystem, the documented steps for updating it, and any Dependabot, Renovate
-or scheduled update workflow, with the ecosystems it covers, as "Dependency updates"
-in [references/checks.md](references/checks.md) says. Find the common
+List the linked files, and note any check that fails on a broken link, with the linked
+files it covers and whether it requests external URLs, as "Documentation links" in
+[references/checks.md](references/checks.md) says. Note the security scanners for each
+kind scoring.md lists, in CI and in documented hooks, and whether a hook scans for
+secrets before commit or push. Note what the repo pins, by ecosystem, the documented
+steps for updating it, and any Dependabot, Renovate or scheduled update workflow, with
+the ecosystems it covers, as "Dependency updates" in
+[references/checks.md](references/checks.md) says. Find the common
 file types, as "Generators" in [references/checks.md](references/checks.md) says, with
 each one's generator and documented example. Read the docs and agent instructions;
 step 4 builds the conventions list from them. Note the practices docs, any practices
@@ -183,6 +186,7 @@ Show one plan and wait for one confirmation:
 Repo:         payments-api at 4f2a91c (uncommitted changes are not scored)
 Commands:     bin/test, bin/lint, bin/typecheck, bundle exec brakeman, from CI.
               Skipped: deploy, publish-gem.
+              Not run: bin/e2e, because this machine has no Chrome.
 Install:      bundle install in a throwaway clone (runs install scripts)
 Services:     Postgres from docker-compose.yml. No external URLs found.
 Local data:   tests write to the local database payments_test
@@ -198,7 +202,8 @@ Other:        npx jscpd for duplication; diff-cover for the changed-code coverag
               gate; read-only gh calls for CI history, review comments, merge
               rules, security settings and merged update pull requests;
               documented pre-commit hook with gitleaks, for violations the
-              commands miss; bin/rails generate for the repo's service
+              commands miss; lychee --offline for the docs link check, with
+              external URLs off; bin/rails generate for the repo's service
               generator, then lint and tests on the output; the PostToolUse
               hook (rubocop) and lefthook pre-commit, timed
 Access:       save folder ok, temp ok, network ok, gh ok
@@ -218,6 +223,12 @@ The report location is part of this one confirmation, not a separate prompt. Off
 the detected folder first, as recommended. If none was found, offer the repo root
 first instead. Don't create a folder the user didn't choose. Check any other path
 with `sandbox check-report-folder`, and ask again if it's refused.
+
+If this machine can't run one of CI's test, lint or typecheck commands, such as one
+that needs a Docker daemon it lacks, list it on the `Commands:` line as "Not run:",
+with what's missing. "A command that can't run" in
+[references/checks.md](references/checks.md) says how that's scored, and "Writing
+them" there keeps seeded bugs out of the files only that command exercises.
 
 Estimate time from CI history when you can, otherwise say "unknown". The budget is
 the limit, and [references/checks.md](references/checks.md) says how to stay inside
@@ -295,9 +306,9 @@ it. A gap in this run's measurement isn't a fix either, so "install jscpd" or "m
 to GitHub Actions" can't rank. List those gaps as ceilings in the evidence. A fix
 must also pass the evidence filter in
 [references/scoring.md](references/scoring.md), and, when a coverage, type-check,
-lint-rule, security, dependency-update, duplication, generator, hook or practices
-fix ranks, use the form scoring.md gives. Don't apply any fix. This skill only
-reports.
+lint-rule, link-check, security, dependency-update, duplication, generator, hook or
+practices fix ranks, use the form scoring.md gives. Don't apply any fix. This skill
+only reports.
 
 ## 8. Report, save and clean up
 
@@ -326,7 +337,8 @@ Left out, with reason: merge rules, because classic protection returned 403.
 
 ## Seeded bugs
 Who wrote them. A table of bug, risk category, caught or missed, and what caught
-it. Name any bug "missed by relevant tests".
+it. Name any bug "missed by relevant tests" or "missed, `<command>` not run", and the
+files this run couldn't cover, with the command that wasn't run.
 
 ## Planted violations
 A table of violation type, caught or missed, and what caught it, or why it left the
@@ -347,10 +359,13 @@ The report opens with the grade card, one line per category: the name, the grade
 bar of 20 cells with 5 filled per grade step (A 20, B 15, C 10, D 5, F 0), the main
 evidence, and then any notes in brackets. For Context, the main evidence names
 practices routing or learning capture when either was missed. The notes are a ceiling
-with what it blocks, such as `(ceiling: rules match not measured)`, `(static only)`
-and `(low confidence)`. Consistency is always low confidence. A static-only category
-goes no higher than C, and its Evidence heading shows it with the grade, such as `C
-(static only)`.
+with what it blocks, such as `(ceiling: rules match not measured)`, `(static only)`,
+`(low confidence)` and, for Verification, what the run couldn't cover, such as `(not
+covered: 3 hotspot files, docker smoke test not run)`. Show that last note when files
+this run can't cover, as [references/checks.md](references/checks.md) defines them,
+were left out of the seeded bugs. Consistency is always low confidence. A static-only
+category goes no higher than C, and its Evidence heading shows it with the grade, such
+as `C (static only)`.
 
 If [references/scoring.md](references/scoring.md) calls for a "Not proven" line,
 put it straight under the card, before "This skill is a work in progress.", such as
@@ -367,7 +382,8 @@ If the previous run's `rules_version` differs from the "Rules version" at the to
 [references/scoring.md](references/scoring.md), or it has none, as with every older
 run, say once in "Since the last run" that the rules changed since the last run, so a
 lower grade isn't read as a regression. Also say when an external doc changed since
-the last run, by its last-edited time or revision.
+the last run, by its last-edited time or revision. Also say when the commands not run
+differ from the last run's, so a changed catch rate isn't read as a regression.
 
 Save these in `save_dir`, alongside the patches, context files and conventions list
 from step 4. They are what reruns compare against:
@@ -376,15 +392,18 @@ from step 4. They are what reruns compare against:
 - `result.json`: commit, date, `rules_version`, each category's grade as a letter and
   as points (A 20 to F 0), whether each category is measured, raw metrics, the merge
   state (required, not required or left out), push protection (on, off or left out),
-  the dependency-update level (N/A, none, documented, automated or shown working),
-  the pinned and uncovered ecosystems, and the newest merged update pull request,
+  the documentation link check (N/A, none, or the tool, established or custom, with
+  whether CI fails on it, the linked files and the ones it leaves out), the
+  dependency-update level (N/A, none, documented, automated or shown working), the
+  pinned and uncovered ecosystems, and the newest merged update pull request,
   "configured, not shown working", or left out with the reason, the test isolation
   result, setup findings, questions added, removed or replaced, the practices routing
   and learning capture results, who wrote the bugs, the result for each patch, the
   common file types with their patterns, counts, ranking, generators and example
   files, the generator smoke-test results, each feedback hook's event, command, result
-  (met, failed or not measured), how it reported and time, and the exact commands and
-  searches used, so the next run can compare and repeat them. For each external doc,
+  (met, failed or not measured), how it reported and time, the commands not run, with
+  what was missing, and the files not covered, and the exact commands and searches
+  used, so the next run can compare and repeat them. For each external doc,
   also save whether it could be reached, how (MCP server or web) and by whom (you or
   the test agent), the date read, its last-edited time or revision where the source
   shows one, and the questions it affected.
