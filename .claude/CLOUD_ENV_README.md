@@ -12,7 +12,7 @@ The mise pin (`MISE_VERSION` and its SHA-256 checksums, from the release's `SHAS
 
 ## Stop checks
 
-`.claude/hooks/stop-checks.sh` is the Stop hook. At the end of each turn it runs only the checks related to the changed files: `bash -n` and ShellCheck on changed shell files, the reference checker and its tests, `mise lock --check`, and gitleaks on the changed content. Changed files are the uncommitted ones plus those changed by commits on this branch since it left the upstream default branch. On failure the hook exits 2 with a report on stderr, which Claude Code feeds back to the agent. `stop_hook_active` exits 0 at once so the hook cannot loop.
+`.claude/settings.json` registers `.claude/hooks/stop-checks.sh` as the Stop hook. At the end of each turn it runs only the checks related to the changed files: `bash -n` and ShellCheck on changed shell files, the reference checker and its tests, `mise lock --check`, and gitleaks on the changed content. Changed files are the uncommitted ones plus those changed by commits on this branch since it left the upstream default branch. On failure the hook exits 2 with a report on stderr, which Claude Code feeds back to the agent. `stop_hook_active` exits 0 at once so the hook cannot loop.
 
 ## Working-copy skills
 
