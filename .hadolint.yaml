@@ -1,0 +1,6 @@
+# hadolint settings, for CI and the Stop hook.
+ignored:
+  # The build stage installs Debian's current ca-certificates, curl and
+  # xz-utils from the pinned base image's release; pinning apt versions breaks
+  # the build whenever Debian ships a security update.
+  - DL3008

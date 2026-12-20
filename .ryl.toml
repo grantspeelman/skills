@@ -1,0 +1,39 @@
+# ryl (a yamllint-compatible YAML linter) settings, for CI and the Stop hook:
+# yamllint's default rules, every one an error, except where noted.
+[files]
+yaml = ["*.yaml", "*.yml"]
+
+[lint.rules]
+anchors = "enable"
+braces = "enable"
+brackets = "enable"
+colons = "enable"
+commas = "enable"
+comments-indentation = "enable"
+empty-lines = "enable"
+hyphens = "enable"
+indentation = "enable"
+key-duplicates = "enable"
+new-line-at-end-of-file = "enable"
+new-lines = "enable"
+trailing-spaces = "enable"
+# The files don't start with "---".
+document-start = "disable"
+# Pinned digests, URLs and prose comments run long; yamlfmt doesn't wrap.
+line-length = "disable"
+document-end = "disable"
+empty-values = "disable"
+float-values = "disable"
+key-ordering = "disable"
+octal-values = "disable"
+quoted-strings = "disable"
+
+[lint.rules.comments]
+level = "error"
+# Pinned actions carry their version as "@<sha> # v1.2.3".
+min-spaces-from-content = 1
+
+[lint.rules.truthy]
+level = "error"
+# GitHub Actions' `on:` key.
+check-keys = false

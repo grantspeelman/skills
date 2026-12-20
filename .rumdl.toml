@@ -1,0 +1,10 @@
+# rumdl (Markdown lint and format check) settings, for CI's `rumdl check` and
+# `rumdl fmt --check` and the Stop hook. markdownlint's rules otherwise.
+[global]
+# MD013: prose is one paragraph per line or wrapped by hand, so no line length.
+# MD076: lists mix tight items with items that hold paragraphs or code blocks.
+disable = ["MD013", "MD076"]
+
+[per-file-ignores]
+# The setup-sbx template's __PROJECT__ markers aren't emphasis.
+"skills/setup-sbx/template/**" = ["MD050"]

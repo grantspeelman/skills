@@ -22,7 +22,7 @@ see [skills/setup-sbx/setting-up-a-new-repo.md](skills/setup-sbx/setting-up-a-ne
 
 In Claude Code, run:
 
-```
+```text
 /plugin marketplace add grantspeelman/skills
 /plugin install gps-skills@gps-skills
 ```
@@ -35,7 +35,7 @@ If you start Claude Code at the root of a clone of this repo and trust the folde
 
 In a terminal, run:
 
-```
+```text
 codex plugin marketplace add grantspeelman/skills
 ```
 

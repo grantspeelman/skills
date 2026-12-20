@@ -95,7 +95,7 @@ every slice it depends on is merged (or, for starting only, when just its
 final check needs that slice; see below). Spikes count as slices. Show the
 graph as a small ASCII sketch:
 
-```
+```text
 S1 ──┬── S2 ──┬── S4
      └── S3 ──┘
 
@@ -155,7 +155,7 @@ with the slice, and say which can start now.
 
 After starting sessions and after each event, give the user a short status:
 
-```
+```text
 Merged:   S1 (#12)
 Running:  S2 (session "S2: import CSV"), S3
 Early:    S4 (if only its final check needs S2 and S3; merges after them)

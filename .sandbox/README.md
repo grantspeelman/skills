@@ -194,6 +194,7 @@ sbx exec gps-skills bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
   sbx exec gps-skills git config --global user.name "Your Name"
   sbx exec gps-skills git config --global user.email "you@example.com"
   ```
+
 - **Kit changes:** `start.sh` records a hash of `.sandbox/gps-skills/` and
   `.sandbox/gps-skills-github/` when it creates the sandbox, in
   `~/.local/state/sbx-start/grantspeelman/skills/` (not in the repo or the sandbox). If the kits
@@ -347,8 +348,8 @@ allow. This kit allows:
   is recreated. To make it last, add a `disableTelemetry` arg with
   `env: DISABLE_TELEMETRY` to the kit (see the setup-sbx skill).
 - `release-assets.githubusercontent.com` (port 443), where `github.com`
-  redirects release downloads: `setup.sh`'s `mise install` fetches
-  ShellCheck and gitleaks from there. `mise.lock` holds the download URLs,
+  redirects release downloads: `setup.sh`'s `mise install` fetches the
+  linters and gitleaks from there. `mise.lock` holds the download URLs,
   so mise needs no API or version lookups.
 
 Nothing else: the repo has no packages to fetch.
@@ -463,13 +464,14 @@ from must be in the kit's network policy. To bump a tool, change its version
 in `mise.toml`, run `mise lock`, and commit both files; a running sandbox
 picks it up on its next start, or when you run `setup.sh`.
 
-This repo's `mise.toml` pins two tools (aqua backends), and the claude.ai
+This repo's `mise.toml` pins these tools (aqua backends), and the claude.ai
 cloud sessions' SessionStart hook (`.claude/hooks/session-start.sh`)
 installs the same ones:
 
 | Tool | Why |
 |---|---|
-| ShellCheck | Lints the skills' bash scripts; the smoke test, CI and the Claude Code Stop hook (`.claude/hooks/stop-checks.sh`, on the changed files) run it |
+| ShellCheck | Lints the shell scripts; the smoke test, CI (`scripts/lint.sh`) and the Claude Code Stop hook (`.claude/hooks/stop-checks.sh`, on the changed files) run it |
+| shfmt, rumdl, yamlfmt, ryl, actionlint, hadolint | Lint and format-check the shell scripts, Markdown, YAML, workflows and Dockerfiles; CI (`scripts/lint.sh`) and the Stop hook run them |
 | gitleaks | Scans commits for secrets before they're pushed; the Stop hook scans the changed files, and CI the full history too |
 
 Their versions are in [`mise.toml`](../mise.toml).

@@ -38,7 +38,9 @@ publish_ports=()
 # 2026-11-26): adding .sandbox/gps-skills-github as well would make two.
 own_github_agents=" copilot opencode docker-agent "
 
-die() { echo "start.sh: $*" >&2; exit 1; }
+die() {
+    echo "start.sh: $*" >&2; exit 1
+}
 say() { echo "start.sh: $*" >&2; }
 interactive() { [ -t 0 ] && [ -t 1 ]; }
 # yes/no question; default no, and no without a terminal.
@@ -59,17 +61,26 @@ agent_set=no
 agent_args=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        --reset) reset=yes; shift ;;
-        -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        --) shift; agent_args=("$@"); break ;;
+        --reset)
+            reset=yes; shift
+            ;;
+        -h | --help)
+            sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0
+            ;;
+        --)
+            shift
+            agent_args=("$@"); break
+            ;;
         -*) die "unknown option $1 (try --help)" ;;
         *)
             [ "$agent_set" = no ] || die "one agent only (got '$agent' and '$1')"
-            agent="$1"; agent_set=yes; shift ;;
+            agent="$1"
+            agent_set=yes; shift
+            ;;
     esac
 done
 case "$agent" in
-    ''|-*|*[!A-Za-z0-9-]*) die "agent name must be letters, digits and '-' (got '$agent')" ;;
+    '' | -* | *[!A-Za-z0-9-]*) die "agent name must be letters, digits and '-' (got '$agent')" ;;
 esac
 
 if [ "$agent" = claude ]; then name="$slug"; else name="$slug-$agent"; fi
@@ -107,7 +118,7 @@ kit_hash() {
     [ -d "$ghkit" ] && dirs+=("$ghkit")
     find "${dirs[@]}" -type f | LC_ALL=C sort | while IFS= read -r f; do
         printf '%s\n' "$f"
-        sha256 < "$f"
+        sha256 <"$f"
     done | sha256 | cut -d' ' -f1
 }
 
@@ -133,7 +144,7 @@ $how"
     fi
     case "$value" in
         *"$(printf '\r')"*) die "the GH_TOKEN line in $gh_env ends in a carriage return (Windows line ending); save it with plain newlines" ;;
-        \"*|\'*) die "the GH_TOKEN value in $gh_env is quoted; write it bare, GH_TOKEN=<token>" ;;
+        \"* | \'*) die "the GH_TOKEN value in $gh_env is quoted; write it bare, GH_TOKEN=<token>" ;;
     esac
     if [ -n "$(find "$gh_env" -prune \( -perm -040 -o -perm -004 \) -print)" ]; then
         say "warning: $gh_env can be read by other users; chmod 600 \"$gh_env\""
@@ -151,11 +162,11 @@ create() {
     say "creating sandbox $name ($agent)"
     sbx create "${args[@]}" "$agent" "$root"
     mkdir -p "$state_dir"
-    kit_hash > "$hash_file"
+    kit_hash >"$hash_file"
     # The command, not the token, is stored; sbx runs it on the host when it
     # needs the token (verified now, cached 55 minutes by default).
     if ! sbx secret set github --sandbox "$name" \
-            --command "$token_cmd"; then
+        --command "$token_cmd"; then
         die "sandbox created, but storing the token failed. Retry:
   sbx secret set github --sandbox $name --command $(shquote "$token_cmd")"
     fi
@@ -240,7 +251,7 @@ if [ "$reset" = no ] && exists && [ -f "$hash_file" ] && [ "$(kit_hash)" != "$(c
 elif exists && [ ! -f "$hash_file" ]; then
     say "no record of the kits $name was created with; recording the current ones"
     mkdir -p "$state_dir"
-    kit_hash > "$hash_file"
+    kit_hash >"$hash_file"
 fi
 
 if [ "$reset" = yes ] && exists; then

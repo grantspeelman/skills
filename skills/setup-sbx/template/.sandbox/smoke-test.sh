@@ -8,7 +8,9 @@
 # IS_SANDBOX=1.
 set -euo pipefail
 
-fail() { echo "FAIL: $*" >&2; exit 1; }
+fail() {
+    echo "FAIL: $*" >&2; exit 1
+}
 pass() { echo "ok - $*"; }
 skip() { echo "skip - $*"; }
 in_sandbox() { [ "${IS_SANDBOX:-}" = 1 ]; }
@@ -44,16 +46,20 @@ pass "git's pager ($git_pager) runs"
 echo "# dependency setup"
 "$lib/setup.sh" "$PWD" || fail "setup.sh failed"
 pass "setup.sh ran"
-"$lib/setup.sh" "$PWD" > /tmp/sbx-setup-again.log 2>&1 || { cat /tmp/sbx-setup-again.log >&2; fail "setup.sh failed on a second run"; }
+"$lib/setup.sh" "$PWD" >/tmp/sbx-setup-again.log 2>&1 || {
+    cat /tmp/sbx-setup-again.log >&2
+    fail "setup.sh failed on a second run"
+}
 if grep -q 'dependencies installed' /tmp/sbx-setup-again.log; then
-    cat /tmp/sbx-setup-again.log >&2; fail "setup.sh reinstalled dependencies with nothing changed"
+    cat /tmp/sbx-setup-again.log >&2
+    fail "setup.sh reinstalled dependencies with nothing changed"
 fi
 pass "setup.sh is idempotent"
 
 echo "# tools (mise)"
 has_mise_config=no
 for f in mise.toml .mise.toml .config/mise.toml mise/config.toml .mise/config.toml \
-        .config/mise/config.toml .tool-versions; do
+    .config/mise/config.toml .tool-versions; do
     [ -f "$f" ] && has_mise_config=yes
 done
 if [ "$has_mise_config" = yes ]; then

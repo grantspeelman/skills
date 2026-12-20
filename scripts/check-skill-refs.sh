@@ -209,7 +209,10 @@ decode() {
 # GitHub's escaping for workflow command properties.
 escape_prop() {
     local s=${1//%/%25} cr=$'\r' nl=$'\n'
-    s=${s//$cr/%0D}; s=${s//$nl/%0A}; s=${s//:/%3A}; s=${s//,/%2C}
+    s=${s//$cr/%0D}
+    s=${s//$nl/%0A}
+    s=${s//:/%3A}
+    s=${s//,/%2C}
     REPLY=$s
 }
 
@@ -226,15 +229,15 @@ problem() { # file line reason
 # symlinks. A path that climbs above the repo keeps its leading ../.
 normalize() {
     local seg out=() segs
-    IFS=/ read -ra segs <<< "$1"
+    IFS=/ read -ra segs <<<"$1"
     for seg in "${segs[@]}"; do
         case "$seg" in
             '' | .) ;;
-            ..) if [ ${#out[@]} -gt 0 ] && [ "${out[${#out[@]}-1]}" != .. ]; then
-                    unset 'out[${#out[@]}-1]'
-                else
-                    out+=(..)
-                fi ;;
+            ..) if [ ${#out[@]} -gt 0 ] && [ "${out[${#out[@]} - 1]}" != .. ]; then
+                unset 'out[${#out[@]}-1]'
+            else
+                out+=(..)
+            fi ;;
             *) out+=("$seg") ;;
         esac
     done
@@ -246,7 +249,7 @@ normalize() {
 # template/ folder, or skills/ for a skill folder itself.
 root_of() {
     local name sub rest
-    IFS=/ read -r _ name sub rest <<< "$1"
+    IFS=/ read -r _ name sub rest <<<"$1"
     ROOT="skills/$name"
     if [ -z "$sub" ]; then ROOT=skills; fi
     if [ "$sub" = template ] && [ -n "$rest" ]; then ROOT="$ROOT/template"; fi
@@ -263,8 +266,12 @@ check_link() { # file line target
     decode "$path"
     path=$REPLY
     case "$path" in
-        /*) problem "$file" "$line" "$t is an absolute path; link inside $ROOT/ instead"; return ;;
-        skills/*) problem "$file" "$line" "$t is a repo path; link relative to this file, inside $ROOT/"; return ;;
+        /*)
+            problem "$file" "$line" "$t is an absolute path; link inside $ROOT/ instead"; return
+            ;;
+        skills/*)
+            problem "$file" "$line" "$t is a repo path; link relative to this file, inside $ROOT/"; return
+            ;;
     esac
     if [ -z "$path" ]; then
         target=$file
@@ -300,7 +307,7 @@ anchors_of() {
     if [ ! -f "$ANCHORS" ]; then
         scan_file anchors "$1"
         mkdir -p "${ANCHORS%/*}"
-        printf '%s\n' "$REPLY" > "$ANCHORS"
+        printf '%s\n' "$REPLY" >"$ANCHORS"
     fi
 }
 
@@ -309,7 +316,9 @@ check_symlink() { # file
     dest="$(readlink "$1")"
     root_of "$1"
     case "$dest" in
-        /*) problem "$1" 1 "symlink to absolute path $dest; it won't exist once installed"; return ;;
+        /*)
+            problem "$1" 1 "symlink to absolute path $dest; it won't exist once installed"; return
+            ;;
     esac
     normalize "${1%/*}/$dest"
     if ! inside "$REPLY" "$ROOT"; then
@@ -328,25 +337,31 @@ list_files() {
     fi
 }
 
-if ! list_files > "$work/files"; then
+if ! list_files >"$work/files"; then
     echo "check-skill-refs: couldn't list the files under skills/" >&2
     exit 2
 fi
 checked=0
 while IFS= read -r -d '' f; do
     case "$f" in skills/synced | skills/synced/*) continue ;; skills/?*) ;; *) continue ;; esac
-    if [ -L "$f" ]; then check_symlink "$f"; continue; fi
-    case "$f" in skills/*/*) ;; *) continue ;; esac   # e.g. skills/.gitkeep
+    if [ -L "$f" ]; then
+        check_symlink "$f"; continue
+    fi
+    case "$f" in skills/*/*) ;; *) continue ;; esac # e.g. skills/.gitkeep
     [ -f "$f" ] || continue
     case "$f" in
         *.md) mode=md ;;
         *) # Any other text file; grep -I skips binary (and empty) ones.
-           rc=0; grep -Iq . -- "$f" || rc=$?
-           case "$rc" in
-               0) mode=text ;;
-               1) continue ;;
-               *) echo "check-skill-refs: grep failed on $f" >&2; exit 2 ;;
-           esac ;;
+            rc=0
+            grep -Iq . -- "$f" || rc=$?
+            case "$rc" in
+                0) mode=text ;;
+                1) continue ;;
+                *)
+                    echo "check-skill-refs: grep failed on $f" >&2; exit 2
+                    ;;
+            esac
+            ;;
     esac
     checked=$((checked + 1))
     scan_file "$mode" "$f"
@@ -356,8 +371,8 @@ while IFS= read -r -d '' f; do
             G) problem "$f" "$line" "links to $t, a path in this repo on GitHub, which drifts from the installed skill; ship it in the skill and link to it relatively" ;;
             P) problem "$f" "$line" "mentions \"$t\", which isn't installed with the skill" ;;
         esac
-    done <<< "$REPLY"
-done < "$work/files"
+    done <<<"$REPLY"
+done <"$work/files"
 
 if [ "$problems" -gt 0 ]; then
     echo "check-skill-refs: $problems problem(s) in $checked files under skills/" >&2

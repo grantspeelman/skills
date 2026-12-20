@@ -56,7 +56,7 @@ status=0
 # download against the checksum recorded there.
 has_mise_config=no
 for f in mise.toml .mise.toml .config/mise.toml mise/config.toml .mise/config.toml \
-        .config/mise/config.toml .tool-versions; do
+    .config/mise/config.toml .tool-versions; do
     [ -f "$f" ] && has_mise_config=yes
 done
 if [ "$has_mise_config" = yes ]; then
@@ -115,7 +115,7 @@ elif [ ${#deps_lockfiles[@]} -gt 0 ]; then
         log "dependencies up to date"
     # 9>&-: children the install leaves running mustn't hold the lock.
     elif deps_install 9>&-; then
-        printf '%s\n' "$hash" > "$stamp.tmp" && mv "$stamp.tmp" "$stamp"
+        printf '%s\n' "$hash" >"$stamp.tmp" && mv "$stamp.tmp" "$stamp"
         log "dependencies installed"
     else
         rm -f "$stamp"
