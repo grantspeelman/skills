@@ -1,5 +1,6 @@
 # The tools this repo's checks need, for every place that runs them: claude.ai
-# cloud sessions (.claude/hooks/session-start.sh), the Docker Sandbox kit
+# cloud sessions (.claude/hooks/session-start.sh), Grok Build Cloud Agents
+# (.cursor/install-mise.sh and .cursor/install-tools.sh), the Docker Sandbox kit
 # (.sandbox/gps-skills/files/setup.sh) and CI (.github/workflows/sbx-ci.yml
 # and .github/workflows/skills.yml). This file and mise.lock are the only
 # place their versions and checksums live.
@@ -24,7 +25,7 @@ locked = true
 [tools]
 # aqua backends: their registry recipes say where each release asset is and
 # how to verify it.
-# ShellCheck lints the scripts under .sandbox/, skills/ and scripts/.
+# ShellCheck lints the scripts under .sandbox/, skills/, scripts/ and .cursor/.
 "aqua:koalaman/shellcheck" = "0.11.0"
 # gitleaks scans the history for secrets (CI scans every commit).
 "aqua:gitleaks/gitleaks" = "8.30.1"

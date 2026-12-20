@@ -453,7 +453,8 @@ Tools the repo pins with [mise](https://mise.jdx.dev) live in its mise
 config (`mise.toml`) and `mise.lock`, which records each tool's download URL
 and checksum for every platform; mise checks each download against it. One
 set of pins serves the sandbox, claude.ai cloud sessions (the SessionStart
-hook in `.claude/hooks/session-start.sh`) and CI. Apart from the pager, the
+hook in `.claude/hooks/session-start.sh`), Grok Build Cloud Agents
+(`.cursor/install-mise.sh` and `.cursor/install-tools.sh`) and CI. Apart from the pager, the
 kit's overlay carries only mise itself, pinned by version and checksum in
 the dockerfile. sbx builds the kit without the rest of the repo, so the
 tools are installed when the sandbox starts: `setup.sh` runs `mise install`
@@ -463,20 +464,21 @@ from must be in the kit's network policy. To bump a tool, change its version
 in `mise.toml`, run `mise lock`, and commit both files; a running sandbox
 picks it up on its next start, or when you run `setup.sh`.
 
-This repo's `mise.toml` pins two tools (aqua backends), and the claude.ai
-cloud sessions' SessionStart hook (`.claude/hooks/session-start.sh`)
-installs the same ones:
+This repo's `mise.toml` pins two tools (aqua backends). The claude.ai
+cloud sessions' SessionStart hook (`.claude/hooks/session-start.sh`) and
+Grok Build Cloud Agents (`.cursor/install-mise.sh` and
+`.cursor/install-tools.sh`) install the same ones:
 
 | Tool | Why |
 |---|---|
-| ShellCheck | Lints the skills' bash scripts; the smoke test, CI and the Claude Code Stop hook (`.claude/hooks/stop-checks.sh`, on the changed files) run it |
-| gitleaks | Scans commits for secrets before they're pushed; the Stop hook scans the changed files, and CI the full history too |
+| ShellCheck | Lints the skills' bash scripts; the smoke test, CI, the Claude Code Stop hook (`.claude/hooks/stop-checks.sh`, on the changed files) and the Grok Build Stop hook (`.cursor/hooks/stop-checks.sh`, wrapping `.claude/hooks/stop-checks.sh`) run it |
+| gitleaks | Scans commits for secrets before they're pushed; the Stop hooks scan the changed files, and CI the full history too |
 
 Their versions are in [`mise.toml`](../mise.toml).
 
 Everything else (bash, git, gh, Python for scripts) comes from the agent's
 workload. The mise pin itself (version and per-platform checksums from the
-release's `SHASUMS256.txt`) is in `.sandbox/gps-skills/gps-skills.dockerfile`
-and `.claude/hooks/session-start.sh`, and its version in the
+release's `SHASUMS256.txt`) is in `.sandbox/gps-skills/gps-skills.dockerfile`,
+`.claude/hooks/session-start.sh` and `.cursor/install-mise.sh`, and its version in the
 `jdx/mise-action` step of `.github/workflows/sbx-ci.yml` and
 `.github/workflows/skills.yml`; change them together.

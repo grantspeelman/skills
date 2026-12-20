@@ -1,8 +1,11 @@
 # Fast checks on the skills, without Docker. Only skills/ ships when the
 # plugin is installed, so a skill that refers to the repo's README, docs/ or
 # another skill breaks once installed. It checks:
-#   • the repo's own scripts (scripts/), with ShellCheck from the repo's mise
-#     config (mise.toml and mise.lock), the same pin as the sandbox kit;
+#   • the repo's own scripts (scripts/) and the Grok Build Cloud Agent
+#     install and stop-hook scripts (.cursor/install-mise.sh,
+#     .cursor/install-tools.sh, .cursor/hooks/stop-checks.sh), with
+#     ShellCheck from the repo's mise config (mise.toml and mise.lock),
+#     the same pin as the sandbox kit;
 #   • the reference checker, with its tests;
 #   • every skill's links, anchors, symlinks and repo self-references (in
 #     prose or as links to this repo's files on GitHub), with
@@ -43,7 +46,7 @@ jobs:
         run: mise install --locked aqua:koalaman/shellcheck
 
       - name: Check scripts
-        run: shellcheck --severity=warning scripts/*.sh
+        run: shellcheck --severity=warning scripts/*.sh .cursor/install-mise.sh .cursor/install-tools.sh .cursor/hooks/stop-checks.sh
 
       - name: Test the reference checker
         run: scripts/test-check-skill-refs.sh
