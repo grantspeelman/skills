@@ -49,6 +49,7 @@ Summarise for yourself: what exists today, what the goal changes, and what you s
 Ask only what the repo couldn't answer. Scale the depth to how fuzzy the goal is.
 
 **Always pin down (light framing):**
+
 - The outcome: what's different, for whom, when this is done
 - The real problem behind the ask
 - What "done" looks like, ideally something observable
@@ -57,6 +58,7 @@ Ask only what the repo couldn't answer. Scale the depth to how fuzzy the goal is
 Go deeper (who's affected, what's been tried, cost of getting it wrong) only when the goal is very vague.
 
 **Interview rules:**
+
 - One question per turn. Never stack questions.
 - Put the questions most likely to reshape the plan first.
 - Each question: short context and trade-off, then 2 to 4 distinct options with your recommendation first, labelled **(Recommended)** with a one-line reason. Free-text answers are always allowed. Use a multiple-choice tool if the environment has one; otherwise a numbered list.
@@ -102,6 +104,7 @@ Get the user's **explicit yes**. Adjust and re-read if they change anything.
 ### 7. Write the plan and stop
 
 Choose the location:
+
 - If the repo has a convention for plans specifically, follow it. A general docs, ADR or RFC folder doesn't count.
 - Otherwise use `plans/<slug>.md`, where `<slug>` is a short kebab-case name for the goal.
 - If the chosen file already exists and isn't the plan being revised, don't overwrite it. Pick a different slug and say so, or ask the user.

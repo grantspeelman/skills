@@ -24,7 +24,24 @@ locked = true
 [tools]
 # aqua backends: their registry recipes say where each release asset is and
 # how to verify it.
-# ShellCheck lints the scripts under .sandbox/, skills/ and scripts/.
+# The linters scripts/lint.sh (CI) and the Stop hook run, each on the files
+# scripts/lint-files.sh picks:
+# ShellCheck lints every shell script; actionlint also runs it on the
+# workflows' run: blocks.
 "aqua:koalaman/shellcheck" = "0.11.0"
+# shfmt checks the shell scripts' formatting (settings in .editorconfig).
+"aqua:mvdan/sh" = "3.15.0"
+# rumdl lints Markdown and checks its formatting (.rumdl.toml).
+"aqua:rvben/rumdl" = "0.4.2"
+# yamlfmt checks YAML formatting (.yamlfmt); ryl lints YAML (.ryl.toml).
+"aqua:google/yamlfmt" = "0.21.0"
+# ryl publishes no Intel macOS (macos-x64) build, so it's locked and
+# installed everywhere else only; on an Intel Mac, scripts/lint.sh's yaml
+# check fails for want of ryl (CI and the sandbox still run it).
+"aqua:owenlamont/ryl" = { version = "0.30.1", os = ["linux", "macos/arm64"] }
+# actionlint lints the GitHub Actions workflows.
+"aqua:rhysd/actionlint" = "1.7.12"
+# hadolint lints the Dockerfiles (.hadolint.yaml).
+"aqua:hadolint/hadolint" = "2.17.0"
 # gitleaks scans the history for secrets (CI scans every commit).
 "aqua:gitleaks/gitleaks" = "8.30.1"

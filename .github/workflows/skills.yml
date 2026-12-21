@@ -1,13 +1,18 @@
-# Fast checks on the skills, without Docker. Only skills/ ships when the
-# plugin is installed, so a skill that refers to the repo's README, docs/ or
-# another skill breaks once installed. It checks:
-#   • the repo's own scripts (scripts/), with ShellCheck from the repo's mise
-#     config (mise.toml and mise.lock), the same pin as the sandbox kit;
+# Fast checks on the skills and the repo's files, without Docker. Only
+# skills/ ships when the plugin is installed, so a skill that refers to the
+# repo's README, docs/ or another skill breaks once installed. It checks:
+#   • every significant language's lint and format, with scripts/lint.sh
+#     (scripts/lint-files.sh finds the files from `git ls-files`): ShellCheck
+#     and shfmt on every shell script (by extension or #! line), rumdl on the
+#     Markdown, yamlfmt and ryl on the YAML, actionlint on the workflows and
+#     hadolint on the Dockerfiles, all from the repo's mise config (mise.toml
+#     and mise.lock), the same pins as the sandbox kit and the Stop hook;
 #   • the reference checker, with its tests;
 #   • every skill's links, anchors, symlinks and repo self-references (in
 #     prose or as links to this repo's files on GitHub), with
 #     scripts/check-skill-refs.sh, which annotates any problem on the PR.
-# The sandbox kit's smoke test (run by sbx-ci.yml) runs the same checks.
+# The sandbox kit's smoke test (run by sbx-ci.yml) runs all of scripts/lint.sh
+# and the reference checks too.
 name: skills
 
 on:
@@ -27,7 +32,7 @@ jobs:
           persist-credentials: false
 
       # Installs mise and puts its shims first on PATH; the step below
-      # installs ShellCheck as mise.toml pins it, from mise.lock.
+      # installs the linters as mise.toml pins them, from mise.lock.
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           # The same mise pin as sbx-ci.yml and the kit's dockerfile. The
@@ -39,14 +44,38 @@ jobs:
           cache: false
           install: false
 
-      - name: Install ShellCheck from the repo's mise config
-        run: mise install --locked aqua:koalaman/shellcheck
+      - name: Install the linters from the repo's mise config
+        id: tools
+        run: >-
+          mise install --locked aqua:koalaman/shellcheck aqua:mvdan/sh
+          aqua:rvben/rumdl aqua:google/yamlfmt aqua:owenlamont/ryl
+          aqua:rhysd/actionlint aqua:hadolint/hadolint
 
-      - name: Check scripts
-        run: shellcheck --severity=warning scripts/*.sh
+      # Each check runs even when one before it failed, so one run reports
+      # every problem.
+      - name: Lint shell scripts (ShellCheck, shfmt)
+        run: scripts/lint.sh shellcheck shfmt
+
+      - name: Lint Markdown (rumdl)
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: scripts/lint.sh markdown
+
+      - name: Lint YAML (yamlfmt, ryl)
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: scripts/lint.sh yaml
+
+      - name: Lint workflows (actionlint)
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: scripts/lint.sh actionlint
+
+      - name: Lint Dockerfiles (hadolint)
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: scripts/lint.sh hadolint
 
       - name: Test the reference checker
+        if: ${{ !cancelled() }}
         run: scripts/test-check-skill-refs.sh
 
       - name: Check skill references
+        if: ${{ !cancelled() }}
         run: scripts/check-skill-refs.sh

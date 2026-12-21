@@ -93,7 +93,7 @@ doesn't look the way the request assumes. For each, recommend one of:
   config or systems outside the task, spending money, waiting a long time, or
   guessing at something only the user knows.
 
-```
+```text
 Out clauses:
 - npm registry unreachable → stop and tell you
 - lint fails on files I didn't touch → leave them, mention at the end

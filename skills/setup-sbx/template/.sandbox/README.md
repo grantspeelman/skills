@@ -194,6 +194,7 @@ sbx exec __PROJECT__ bash -c 'cd "$WORKSPACE_DIR" && .sandbox/smoke-test.sh'
   sbx exec __PROJECT__ git config --global user.name "Your Name"
   sbx exec __PROJECT__ git config --global user.email "you@example.com"
   ```
+
 - **Kit changes:** `start.sh` records a hash of `.sandbox/__PROJECT__/` and
   `.sandbox/__PROJECT__-github/` when it creates the sandbox, in
   `~/.local/state/sbx-start/__PROJECT_REPO__/` (not in the repo or the sandbox). If the kits

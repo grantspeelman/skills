@@ -22,7 +22,7 @@ see [skills/setup-sbx/setting-up-a-new-repo.md](skills/setup-sbx/setting-up-a-ne
 
 In Claude Code, run:
 
-```
+```text
 /plugin marketplace add grantspeelman/skills
 /plugin install gps-skills@gps-skills
 ```
@@ -35,7 +35,7 @@ If you start Claude Code at the root of a clone of this repo and trust the folde
 
 In a terminal, run:
 
-```
+```text
 codex plugin marketplace add grantspeelman/skills
 ```
 
@@ -43,4 +43,4 @@ Then in Codex, open `/plugins`, choose the `gps-skills` marketplace and install 
 
 The sandbox setup that `setup-sbx` creates works with any agent sbx runs, Codex and Claude Code included. To work on this repo in one, see [`.sandbox/README.md`](.sandbox/README.md).
 
-This repo's own checks use ShellCheck and gitleaks, pinned in [`mise.toml`](mise.toml) and `mise.lock`: run `mise install` to get them (claude.ai cloud sessions, the sandbox and CI do it for you).
+This repo's own checks are [`scripts/lint.sh`](scripts/lint.sh), which lints and format-checks the shell scripts (ShellCheck, shfmt), Markdown (rumdl), YAML (yamlfmt, ryl), workflows (actionlint) and Dockerfiles (hadolint), and gitleaks, all pinned in [`mise.toml`](mise.toml) and `mise.lock`: run `mise install` to get them (claude.ai cloud sessions, the sandbox and CI do it for you).

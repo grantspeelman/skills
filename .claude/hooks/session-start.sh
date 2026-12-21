@@ -2,7 +2,8 @@
 # Claude Code SessionStart hook: installs the tools this repo's checks need
 # (see .github/workflows/sbx-ci.yml and .github/workflows/skills.yml), so
 # claude.ai cloud sessions can run
-#   bash -n + shellcheck --severity=warning on .sandbox/ and scripts/, and
+#   scripts/lint.sh (ShellCheck, shfmt, rumdl, yamlfmt, ryl, actionlint and
+#   hadolint on the repo's files), and
 #   gitleaks git --redact --no-banner --verbose .
 # The tools and their checksums are pinned in mise.toml and mise.lock;
 # this installs the pinned mise (https://mise.jdx.dev) into /usr/local/bin,
@@ -30,9 +31,18 @@ MISE_SHA256_LINUX_ARM64=9a3e30e5dbfe6a46fbba02e87d01a80b0ad0d078dfab5d35ced41373
 log() { echo "session-start: $*"; }
 
 case "$(uname -m)" in
-    x86_64 | amd64) ARCH=x64; SHA256="$MISE_SHA256_LINUX_X64" ;;
-    aarch64 | arm64) ARCH=arm64; SHA256="$MISE_SHA256_LINUX_ARM64" ;;
-    *) log "unsupported arch $(uname -m); skipping tool install"; exit 0 ;;
+    x86_64 | amd64)
+        ARCH=x64
+        SHA256="$MISE_SHA256_LINUX_X64"
+        ;;
+    aarch64 | arm64)
+        ARCH=arm64
+        SHA256="$MISE_SHA256_LINUX_ARM64"
+        ;;
+    *)
+        log "unsupported arch $(uname -m); skipping tool install"
+        exit 0
+        ;;
 esac
 
 mise=/usr/local/bin/mise
@@ -61,21 +71,31 @@ cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 export PATH="${mise%/*}:$PATH"
 for attempt in 1 2 3; do
     if "$mise" install; then break; fi
-    [ "$attempt" -lt 3 ] || { log "mise install failed"; exit 1; }
+    if [ "$attempt" -ge 3 ]; then
+        log "mise install failed"
+        exit 1
+    fi
     log "mise install failed; retrying"
     sleep 5
 done
 
 shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
-[ -d "$shims" ] || { log "no mise shims at $shims"; exit 1; }
-PATH="$shims:$PATH" shellcheck --version >/dev/null
-PATH="$shims:$PATH" gitleaks version >/dev/null
+if [ ! -d "$shims" ]; then
+    log "no mise shims at $shims"
+    exit 1
+fi
+for tool in shellcheck shfmt rumdl yamlfmt ryl actionlint hadolint gitleaks; do
+    if ! PATH="$shims:$PATH" "$tool" --version >/dev/null 2>&1; then
+        log "$tool doesn't run"
+        exit 1
+    fi
+done
 
 # Claude Code sources this file before each Bash command.
 if [ -z "${CLAUDE_ENV_FILE:-}" ]; then
     log "CLAUDE_ENV_FILE unset; add $shims to PATH yourself"
 else
     line="export PATH=\"$shims:\$PATH\""
-    grep -qxF "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >> "$CLAUDE_ENV_FILE"
+    grep -qxF "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE"
 fi
-log "shellcheck and gitleaks ready (mise shims first on PATH)"
+log "linters and gitleaks ready (mise shims first on PATH)"
