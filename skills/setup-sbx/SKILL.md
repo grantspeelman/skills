@@ -218,7 +218,7 @@ The rendered files carry markers to replace (and remove once used):
 | `# __PROJECT_PORTS__` | `.sandbox/start.sh` (above `publish_ports=()`) | The ports, e.g. `publish_ports=(3000 5173)`; with none, a "no dev servers" comment |
 | `__PROJECT_PORTS__` | `.sandbox/<slug>/<slug>.yaml` (agent notes), `.sandbox/README.md` (`sbx create` line) | How the agent starts dev servers; `--publish <port>` flags |
 | `# __PROJECT_SETUP__` | `.sandbox/<slug>/files/setup.sh` | `deps_lockfiles`, `deps_ready`, `deps_install`, local `.env` |
-| `# __PROJECT_SERVICES__` | `.sandbox/compose.yaml` | Backing services |
+| `# __PROJECT_SERVICES__` | `.sandbox/compose.yaml` | Backing services, indented under `services:` (the marker sits at column 0 only because YAML formatters move a comment there under an empty key) |
 | `# __PROJECT_SMOKE_TESTS__` | `.sandbox/smoke-test.sh` | Checks that the project builds/tests inside |
 | `__PROJECT_PORTS_DOCS__`, `__PROJECT_NETWORK_DOCS__`, `__PROJECT_TOOLCHAIN_DOCS__` | `.sandbox/README.md` | What was added for this repo |
 

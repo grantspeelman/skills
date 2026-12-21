@@ -12,9 +12,16 @@ failures=0
 repo=""
 
 # Starts a new fixture repo.
-fixture() { repo="$tmp/$1"; mkdir -p "$repo/skills"; touch "$repo/skills/.gitkeep"; }
+fixture() {
+    repo="$tmp/$1"
+    mkdir -p "$repo/skills"
+    touch "$repo/skills/.gitkeep"
+}
 # Writes stdin to a file in the current fixture.
-put() { mkdir -p "$(dirname "$repo/$1")"; cat > "$repo/$1"; }
+put() {
+    mkdir -p "$(dirname "$repo/$1")"
+    cat >"$repo/$1"
+}
 
 # Prints the result of case $1: passed if $2 is 1, else failed, with output $3.
 report() {
@@ -22,7 +29,9 @@ report() {
     if [ "$2" = 1 ]; then
         echo "ok - $1"
     else
-        echo "FAIL - $1"; printf '    | %s\n' "${3//$nl/$nl    | }"; failures=$((failures + 1))
+        echo "FAIL - $1"
+        printf '    | %s\n' "${3//$nl/$nl    | }"
+        failures=$((failures + 1))
     fi
 }
 
@@ -31,7 +40,7 @@ count() {
     local n=0 l
     while IFS= read -r l; do
         case "$l" in "$1: "*) n=$((n + 1)) ;; esac
-    done <<< "$2"
+    done <<<"$2"
     echo "$n"
 }
 
@@ -42,18 +51,26 @@ expect() {
     local name=$1 want=$2 got=0 output ok=1 loc wanted a
     shift 2
     output="$(GITHUB_ACTIONS='' "$checker" "$repo" 2>&1)" || got=$?
-    [ "$got" = "$want" ] || { echo "  exit code $got, wanted $want"; ok=0; }
+    [ "$got" = "$want" ] || {
+        echo "  exit code $got, wanted $want"
+        ok=0
+    }
     for loc in "$@"; do
         wanted=0
         for a in "$@"; do if [ "$a" = "$loc" ]; then wanted=$((wanted + 1)); fi; done
         got="$(count "$loc" "$output")"
-        [ "$got" = "$wanted" ] || { echo "  $got problem(s) at $loc, wanted $wanted"; ok=0; }
+        [ "$got" = "$wanted" ] || {
+            echo "  $got problem(s) at $loc, wanted $wanted"
+            ok=0
+        }
     done
-    if [ "$(grep -c '^skills/.*:[0-9]*: ' <<< "$output" || true)" != $# ]; then
-        echo "  wanted $# problem(s) in all"; ok=0
+    if [ "$(grep -c '^skills/.*:[0-9]*: ' <<<"$output" || true)" != $# ]; then
+        echo "  wanted $# problem(s) in all"
+        ok=0
     fi
-    if grep -v -e '^skills/.*:[0-9]*: ' -e '^check-skill-refs: ' <<< "$output" | grep -q .; then
-        echo "  unexpected output"; ok=0
+    if grep -v -e '^skills/.*:[0-9]*: ' -e '^check-skill-refs: ' <<<"$output" | grep -q .; then
+        echo "  unexpected output"
+        ok=0
     fi
     report "$name" "$ok" "$output"
 }
@@ -215,7 +232,7 @@ expect "repo self-references" 1 skills/a/SKILL.md:2 skills/a/SKILL.md:3 skills/a
     skills/a/SKILL.md:6 skills/a/scripts/x.sh:1 skills/a/agents/openai.yaml:1
 output="$(GITHUB_ACTIONS='' "$checker" "$repo" 2>&1 || true)"
 ok=0
-if grep -qxF 'skills/a/SKILL.md:4: /docs/x.md is an absolute path; link inside skills/a/ instead' <<< "$output"; then ok=1; fi
+if grep -qxF 'skills/a/SKILL.md:4: /docs/x.md is an absolute path; link inside skills/a/ instead' <<<"$output"; then ok=1; fi
 report "an absolute link says so" "$ok" "$output"
 
 # The line #26 added, which the first version of the check let through.
@@ -234,7 +251,7 @@ expect "links to this repo's own files on GitHub" 1 skills/a/SKILL.md:2 skills/a
     skills/a/SKILL.md:4 skills/a/SKILL.md:4 skills/a/SKILL.md:5 skills/a/SKILL.md:5 skills/a/run.sh:1
 output="$(GITHUB_ACTIONS='' "$checker" "$repo" 2>&1 || true)"
 ok=0
-if grep -qF 'skills/a/SKILL.md:2: links to github.com/grantspeelman/skills/blob/main/docs/setting-up-a-new-repo.md,' <<< "$output"; then ok=1; fi
+if grep -qF 'skills/a/SKILL.md:2: links to github.com/grantspeelman/skills/blob/main/docs/setting-up-a-new-repo.md,' <<<"$output"; then ok=1; fi
 report "a GitHub link names the URL" "$ok" "$output"
 
 fixture more-escapes
@@ -256,7 +273,7 @@ chmod +x "$repo/skills/a/bin/tool"
 put skills/a/data <<'EOF'
 any text file: the gps-skills README
 EOF
-printf 'binary, so not scanned: the gps-skills README\0\1\n' > "$repo/skills/a/blob.bin"
+printf 'binary, so not scanned: the gps-skills README\0\1\n' >"$repo/skills/a/blob.bin"
 expect "angle brackets, percent-encoding, wider denylist, every text file" 1 \
     skills/a/SKILL.md:2 skills/a/SKILL.md:2 skills/a/SKILL.md:3 skills/a/SKILL.md:4 \
     skills/a/SKILL.md:5 skills/a/SKILL.md:6 \
@@ -266,8 +283,8 @@ fixture crlf
 mkdir -p "$repo/skills/a"
 # shellcheck disable=SC2016 # backticks, not an expansion
 printf -- '---\r\nname: a\r\n---\r\n# A\r\n```\r\n[in a fence](gone.md)\r\n```\r\n[bad](gone.md) [ok](#a) [fm](other.md#fm)\r\n' \
-    > "$repo/skills/a/SKILL.md"
-printf -- '---\r\n# fm\r\n---\r\n' > "$repo/skills/a/other.md"
+    >"$repo/skills/a/SKILL.md"
+printf -- '---\r\n# fm\r\n---\r\n' >"$repo/skills/a/other.md"
 expect "CRLF line endings" 1 skills/a/SKILL.md:8 skills/a/SKILL.md:8
 
 fixture headings
@@ -312,7 +329,7 @@ EOF
 expect "a skill folder name with spaces" 1 "skills/my skill, v2/SKILL.md:2"
 output="$(GITHUB_ACTIONS=true "$checker" "$repo" 2>&1 || true)"
 ok=0
-if grep -qF '::error file=skills/my skill%2C v2/SKILL.md,line=2::' <<< "$output"; then ok=1; fi
+if grep -qF '::error file=skills/my skill%2C v2/SKILL.md,line=2::' <<<"$output"; then ok=1; fi
 report "GitHub annotations escape the file path" "$ok" "$output"
 
 fixture awk-fails
@@ -320,12 +337,12 @@ put skills/a/SKILL.md <<'EOF'
 # A
 EOF
 mkdir -p "$tmp/fake-bin"
-printf '#!/bin/sh\nexit 3\n' > "$tmp/fake-bin/awk"
+printf '#!/bin/sh\nexit 3\n' >"$tmp/fake-bin/awk"
 chmod +x "$tmp/fake-bin/awk"
 got=0
 output="$(PATH="$tmp/fake-bin:$PATH" "$checker" "$repo" 2>&1)" || got=$?
 ok=0
-if [ "$got" = 2 ] && grep -qF 'awk failed on skills/a/SKILL.md' <<< "$output"; then ok=1; fi
+if [ "$got" = 2 ] && grep -qF 'awk failed on skills/a/SKILL.md' <<<"$output"; then ok=1; fi
 report "a failing awk stops the check with exit 2" "$ok" "exit $got: $output"
 
 # Runs the checker with $PATH prefixed by $2 on root $3, and checks it exits
@@ -333,14 +350,14 @@ report "a failing awk stops the check with exit 2" "$ok" "exit $got: $output"
 expect_fail() {
     local got=0 output ok=0
     output="$(PATH="${2:+$2:}$PATH" GITHUB_ACTIONS='' "$checker" "$3" 2>&1)" || got=$?
-    if [ "$got" = 2 ] && grep -qF -- "$4" <<< "$output"; then ok=1; fi
+    if [ "$got" = 2 ] && grep -qF -- "$4" <<<"$output"; then ok=1; fi
     report "$1" "$ok" "exit $got: $output"
 }
 expect_fail "a missing root exits 2" "" "$tmp/no-such-dir" "can't cd to"
 mkdir -p "$tmp/no-skills"
 expect_fail "a root without skills/ exits 2" "" "$tmp/no-skills" "no skills/ folder"
 mkdir -p "$tmp/failing-find"
-printf '#!/bin/sh\nexit 1\n' > "$tmp/failing-find/find"
+printf '#!/bin/sh\nexit 1\n' >"$tmp/failing-find/find"
 chmod +x "$tmp/failing-find/find"
 expect_fail "a failing find exits 2" "$tmp/failing-find" "$repo" "couldn't list the files"
 
@@ -369,7 +386,7 @@ expect "symlinks outside the skill or to nothing, and a symlinked skill" 1 skill
     skills/a/hosts:1 skills/o:1 skills/a/dangling.md:1
 output="$(GITHUB_ACTIONS='' "$checker" "$repo" 2>&1 || true)"
 ok=0
-if grep -qxF "skills/a/dangling.md:1: symlink to missing.md doesn't exist" <<< "$output"; then ok=1; fi
+if grep -qxF "skills/a/dangling.md:1: symlink to missing.md doesn't exist" <<<"$output"; then ok=1; fi
 report "a dangling symlink says so" "$ok" "$output"
 
 fixture git
@@ -382,7 +399,7 @@ EOF
 put skills/a/scratch.md <<'EOF'
 [ignored too](../../README.md)
 EOF
-printf 'skills/synced/\nskills/a/scratch.md\n' > "$repo/.gitignore"
+printf 'skills/synced/\nskills/a/scratch.md\n' >"$repo/.gitignore"
 git -C "$repo" init -q
 expect "gitignored files and skills/synced/ are skipped" 0
 put skills/a/new.md <<'EOF'
@@ -393,7 +410,7 @@ expect "untracked files are checked" 1 skills/a/new.md:1
 # --- GitHub annotations.
 output="$(GITHUB_ACTIONS=true "$checker" "$repo" 2>&1 || true)"
 ok=0
-if grep -qF '::error file=skills/a/new.md,line=1::' <<< "$output"; then ok=1; fi
+if grep -qF '::error file=skills/a/new.md,line=1::' <<<"$output"; then ok=1; fi
 report "GitHub annotations" "$ok" "$output"
 
 if [ "$failures" -gt 0 ]; then

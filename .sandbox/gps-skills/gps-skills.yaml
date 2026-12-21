@@ -39,9 +39,10 @@ capabilities:
           # Source tarballs (gh, package managers fetching from GitHub).
           - codeload.github.com:443
           # GitHub release downloads redirect here: setup.sh's `mise install`
-          # fetches ShellCheck and gitleaks from github.com, which sends it to
-          # this host (checked 2026-12-08). mise.lock holds the URLs, so mise
-          # needs no other host (no API or version lookups).
+          # fetches the linters (ShellCheck, shfmt, rumdl, yamlfmt, ryl,
+          # actionlint, hadolint) and gitleaks from github.com, which sends it
+          # to this host (checked 2026-12-08). mise.lock holds the URLs, so
+          # mise needs no other host (no API or version lookups).
           - release-assets.githubusercontent.com:443
           # Claude Code's Datadog telemetry (unused by other agents). Allowing
           # it sends that telemetry instead of logging repeated 403s.
@@ -102,5 +103,6 @@ capabilities:
           `/var/log/sbx-kit-startup.log`.
         - `.sandbox/smoke-test.sh` checks the environment works.
         - This repo is skills (Markdown and bash); it has no dev servers or
-          services. Lint scripts with `shellcheck`, and run `gitleaks git` before
-          pushing. Both are pinned in `mise.toml` and `mise.lock`.
+          services. Run `scripts/lint.sh` (ShellCheck, shfmt, rumdl, yamlfmt,
+          ryl, actionlint, hadolint) and `gitleaks git` before pushing. All are
+          pinned in `mise.toml` and `mise.lock`.

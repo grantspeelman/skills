@@ -157,12 +157,12 @@ Ask each as **multiple choice**, with `AskUserQuestion` in Claude Code or a
 numbered list of options where there's no such tool. Put the framing in the
 message before the question, since option descriptions are too short to hold it:
 
-```
+```text
 ❓ **Q4 — <question title>** _(2/5 this round)_: <the context, the trade-off,
 and what hangs off the answer>
 ```
 
-```
+```text
 header: "<topic label>"
 question: "<the decision, restated in one line>"
 options:

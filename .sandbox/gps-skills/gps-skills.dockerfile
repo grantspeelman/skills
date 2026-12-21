@@ -57,7 +57,7 @@ RUN set -eux; \
     install -D -m755 /tmp/mise /out/usr/local/bin/mise; \
     test "$(/out/usr/local/bin/mise --version | cut -d' ' -f1)" = "${MISE_VERSION}"
 
-# This repo's tools (ShellCheck, gitleaks) are pinned in ../../mise.toml.
+# This repo's tools (its linters and gitleaks) are pinned in ../../mise.toml.
 
 # Hand the tree to root (release tarballs carry the packer's uid), as a
 # root-run install would leave it.

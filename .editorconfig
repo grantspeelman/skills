@@ -1,0 +1,24 @@
+# Editor settings, also read by shfmt (CI and the Stop hook run `shfmt -d`
+# with no flags, so these are its settings too).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+# Shell: four-space indents, case arms indented under `case`, and && / ||
+# starting a continued line, as the scripts are written.
+[*.{sh,bash}]
+indent_style = space
+indent_size = 4
+switch_case_indent = true
+binary_next_line = true
+
+# The same for shell scripts without an extension (shfmt detects them by
+# their #! line; editors skip this section).
+[[shell]]
+indent_style = space
+indent_size = 4
+switch_case_indent = true
+binary_next_line = true

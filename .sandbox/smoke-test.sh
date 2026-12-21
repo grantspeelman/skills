@@ -8,7 +8,10 @@
 # IS_SANDBOX=1.
 set -euo pipefail
 
-fail() { echo "FAIL: $*" >&2; exit 1; }
+fail() {
+    echo "FAIL: $*" >&2
+    exit 1
+}
 pass() { echo "ok - $*"; }
 skip() { echo "skip - $*"; }
 in_sandbox() { [ "${IS_SANDBOX:-}" = 1 ]; }
@@ -44,16 +47,20 @@ pass "git's pager ($git_pager) runs"
 echo "# dependency setup"
 "$lib/setup.sh" "$PWD" || fail "setup.sh failed"
 pass "setup.sh ran"
-"$lib/setup.sh" "$PWD" > /tmp/sbx-setup-again.log 2>&1 || { cat /tmp/sbx-setup-again.log >&2; fail "setup.sh failed on a second run"; }
+"$lib/setup.sh" "$PWD" >/tmp/sbx-setup-again.log 2>&1 || {
+    cat /tmp/sbx-setup-again.log >&2
+    fail "setup.sh failed on a second run"
+}
 if grep -q 'dependencies installed' /tmp/sbx-setup-again.log; then
-    cat /tmp/sbx-setup-again.log >&2; fail "setup.sh reinstalled dependencies with nothing changed"
+    cat /tmp/sbx-setup-again.log >&2
+    fail "setup.sh reinstalled dependencies with nothing changed"
 fi
 pass "setup.sh is idempotent"
 
 echo "# tools (mise)"
 has_mise_config=no
 for f in mise.toml .mise.toml .config/mise.toml mise/config.toml .mise/config.toml \
-        .config/mise/config.toml .tool-versions; do
+    .config/mise/config.toml .tool-versions; do
     [ -f "$f" ] && has_mise_config=yes
 done
 if [ "$has_mise_config" = yes ]; then
@@ -74,17 +81,24 @@ else
 fi
 
 echo "# project"
-# Their versions are pinned in mise.toml; the mise checks above cover them.
-shellcheck --version >/dev/null || fail "shellcheck doesn't run"
+# The linters' and gitleaks' versions are pinned in mise.toml; the mise
+# checks above cover them.
 gitleaks version >/dev/null || fail "gitleaks doesn't run"
-pass "shellcheck and gitleaks run"
-mapfile -t scripts < <(git ls-files '*.sh' .sandbox/gps-skills/files/)
-# Warnings and errors; info-level notes don't fail the check.
-shellcheck --severity=warning "${scripts[@]}" || fail "shellcheck found problems"
-pass "shellcheck passes on ${#scripts[@]} scripts"
-scripts/test-check-skill-refs.sh > /tmp/skill-refs-tests.log 2>&1 || { cat /tmp/skill-refs-tests.log >&2; fail "check-skill-refs tests failed"; }
+pass "gitleaks runs"
+scripts/lint.sh >/tmp/lint.log 2>&1 || {
+    cat /tmp/lint.log >&2
+    fail "scripts/lint.sh found problems"
+}
+pass "scripts/lint.sh passes (ShellCheck, shfmt, rumdl, yamlfmt, ryl, actionlint, hadolint)"
+scripts/test-check-skill-refs.sh >/tmp/skill-refs-tests.log 2>&1 || {
+    cat /tmp/skill-refs-tests.log >&2
+    fail "check-skill-refs tests failed"
+}
 pass "check-skill-refs tests pass"
-scripts/check-skill-refs.sh > /tmp/skill-refs.log 2>&1 || { cat /tmp/skill-refs.log >&2; fail "a skill refers to something outside its folder, which doesn't ship"; }
+scripts/check-skill-refs.sh >/tmp/skill-refs.log 2>&1 || {
+    cat /tmp/skill-refs.log >&2
+    fail "a skill refers to something outside its folder, which doesn't ship"
+}
 pass "skills only refer inside their own folders"
 
 echo "# sandbox boundary"

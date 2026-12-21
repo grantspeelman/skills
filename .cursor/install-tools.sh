@@ -1,7 +1,8 @@
 #!/bin/bash
 # Grok Build Cloud Agent install: trusts this checkout, installs the tools
-# mise.toml pins (ShellCheck, gitleaks) from mise.lock, and links the real
-# binaries into /usr/local/bin so they work from any directory.
+# mise.toml pins (the linters scripts/lint.sh runs, and gitleaks) from
+# mise.lock, and links the real binaries into /usr/local/bin so they work
+# from any directory.
 #
 # Saved Builds check the repo out at /agent/repos/skills. This Cloud Agent
 # uses /workspace. ~/.local/bin is not on PATH here, so the binaries are
@@ -62,7 +63,9 @@ export PATH="${mise%/*}:$PATH"
 # mise retries each download itself; this also rides out a longer outage.
 for attempt in 1 2 3; do
     if "$mise" install; then break; fi
-    [ "$attempt" -lt 3 ] || { log "mise install failed"; exit 1; }
+    [ "$attempt" -lt 3 ] || {
+        log "mise install failed"; exit 1
+    }
     log "mise install failed; retrying"
     sleep 5
 done
@@ -85,9 +88,15 @@ link_tool() {
     as_root ln -sfn "$src" "$dest"
 }
 
-link_tool shellcheck
-link_tool gitleaks
-
-PATH="/usr/local/bin:$PATH" shellcheck --version >/dev/null
-PATH="/usr/local/bin:$PATH" gitleaks version >/dev/null
-log "shellcheck and gitleaks ready on PATH"
+# The same tools Claude's SessionStart hook verifies after `mise install`.
+tools=(shellcheck shfmt rumdl yamlfmt ryl actionlint hadolint gitleaks)
+for name in "${tools[@]}"; do
+    link_tool "$name"
+done
+for name in "${tools[@]}"; do
+    if ! PATH="/usr/local/bin:$PATH" "$name" --version >/dev/null; then
+        log "${name} doesn't run"
+        exit 1
+    fi
+done
+log "linters and gitleaks ready on PATH"

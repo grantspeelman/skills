@@ -14,8 +14,8 @@ if [ $# -ne 2 ]; then
     exit 64
 fi
 
-TEMPLATE="$( cd "$( dirname "${BASH_SOURCE[0]}" )/../template" && pwd )"
-target="$( cd "$1" && pwd )"
+TEMPLATE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../template" && pwd)"
+target="$(cd "$1" && pwd)"
 slug="$2"
 
 # The slug names the sandbox and the kit, so it must be a valid sandbox name
@@ -52,7 +52,8 @@ fi
 for f in "${files[@]}"; do
     out="$target/$(dest "$f")"
     mkdir -p "$(dirname "$out")"
-    sed -e "s|__PROJECT_REPO__|${repo}|g" -e "s|__PROJECT__|${slug}|g" "$TEMPLATE/$f" > "$out"
+    sed -e "s|__PROJECT_REPO__|${repo}|g" -e "s|__PROJECT__|${slug}|g" "$TEMPLATE/$f" >"$out"
     [ -x "$TEMPLATE/$f" ] && chmod +x "$out"
-    dest "$f"; echo
+    dest "$f"
+    echo
 done

@@ -7,12 +7,22 @@
 # Changed files are the uncommitted ones (staged, unstaged and untracked but
 # not ignored) plus those changed by commits on this branch since it left the
 # upstream default branch (origin/HEAD, else origin/main), as agents often
-# commit within a turn. Each check runs only when the change touches it:
-#   • shell files (*.sh, *.bash, .sandbox/*/files/*, or a bash, sh, dash or
-#     ksh #! line): bash -n and shellcheck --severity=warning on those files;
+# commit within a turn. Each check runs only when the change touches it, on
+# the changed files of its kind, as scripts/lint-files.sh picks them for CI's
+# scripts/lint.sh (with the same settings files):
+#   • shell files (*.sh, *.bash, or a bash, sh, dash or ksh #! line): bash -n,
+#     ShellCheck --severity=warning and shfmt -d (.editorconfig);
+#   • Markdown: rumdl check and rumdl fmt --check (.rumdl.toml);
+#   • YAML: yamlfmt -lint (.yamlfmt) and ryl (.ryl.toml);
+#   • workflows (.github/workflows/, also in a skill's template/): actionlint,
+#     with the pinned ShellCheck on their run: blocks;
+#   • Dockerfiles: hadolint (.hadolint.yaml);
+#   • a linter's settings file (or scripts/lint-files.sh): that linter on
+#     every tracked file of its kind as well;
+#   • mise.toml or mise.lock: every linter on every tracked file of its kind
+#     (a linter bump can add rules), and mise lock --check;
 #   • scripts/check-skill-refs.sh or its tests: scripts/test-check-skill-refs.sh;
 #   • skills/ or the checker: scripts/check-skill-refs.sh;
-#   • mise.toml or mise.lock: mise lock --check;
 #   • any change: gitleaks on the changed content only (the unstaged and
 #     staged diffs, the branch's new commits and the untracked files).
 # Without an origin default branch, the branch's commits drop out: only
@@ -24,7 +34,7 @@
 # On a failure it exits 2 with a report on stderr, which Claude Code feeds back
 # to the agent. Otherwise it exits 0 silently. stop_hook_active (the agent is
 # already continuing because of this hook) exits 0 at once, so it can't loop.
-# ShellCheck and gitleaks are the versions mise.toml pins (`mise which`; see
+# The linters and gitleaks are the versions mise.toml pins (`mise which`; see
 # session-start.sh), else ones on PATH that aren't mise shims. A missing tool,
 # or mise.toml not trusted by mise, skips its check with a note on stderr; the
 # hook never runs `mise trust` itself.
@@ -93,6 +103,11 @@ tool_path() {
 }
 # Why tool $1 is missing, for the note.
 why_missing() {
+    # mise.toml pins ryl for linux and macos/arm64 only.
+    if [ "$1" = ryl ] && [ "$(uname -sm 2>/dev/null)" = "Darwin x86_64" ]; then
+        echo "ryl isn't available for this platform (no Intel macOS build; see mise.toml)"
+        return 0
+    fi
     case "$mise_state" in
         untrusted) echo "$1 not found and mise config not trusted; run \`mise trust\`" ;;
         missing) echo "$1 not found (install mise, then run \`mise install\`)" ;;
@@ -108,43 +123,54 @@ if git rev-parse -q --verify "$upstream^{commit}" >/dev/null; then
     base="$(git merge-base "$upstream" HEAD 2>/dev/null || echo "$head")"
 fi
 
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
 # All changed paths, deleted ones included (deleting a skill's file can break
 # its links), NUL-separated: tracked changes since the base, and untracked.
+# The listing goes through temp files, so a failing git is reported, not
+# taken as no changes.
+if ! git diff -z --name-only --no-renames "$base" -- >"$tmp/changed" 2>"$tmp/changed.err" \
+    || ! git ls-files -z --others --exclude-standard >"$tmp/untracked-list" 2>>"$tmp/changed.err" \
+    || ! sort -zu "$tmp/changed" "$tmp/untracked-list" >"$tmp/changed.sorted" 2>>"$tmp/changed.err"; then
+    printf 'stop-checks: listing the changed files failed, so no checks ran; fix it, or say why not:\n\n%s\n' "$(cat "$tmp/changed.err")"
+    exit 2
+fi
 changed=()
-while IFS= read -r -d '' f; do changed+=("$f"); done < <(
-    { git diff -z --name-only --no-renames "$base" --; git ls-files -z --others --exclude-standard; } | sort -zu
-)
+while IFS= read -r -d '' f; do changed+=("$f"); done <"$tmp/changed.sorted"
 [ "${#changed[@]}" -gt 0 ] || exit 0
 
-shebang='^#![[:space:]]*([^[:space:]]*/)?(env[[:space:]]+(-S[[:space:]]+)?)?(bash|sh|dash|ksh)([[:space:]]|$)'
-shell=()          # existing shell files to lint
-existing=0        # whether any changed path still exists
+lintable=() # existing changed files to lint, by kind below
+existing=0  # whether any changed path still exists
 run_ref_tests=0
 run_refs=0
 run_mise=0
+# Kinds (as scripts/lint-files.sh names them) whose linter settings changed,
+# so every tracked file of that kind is linted.
+all_kinds=" "
 for f in "${changed[@]}"; do
     case "$f" in
-        scripts/check-skill-refs.sh) run_ref_tests=1; run_refs=1 ;;
+        scripts/check-skill-refs.sh)
+            run_ref_tests=1
+            run_refs=1
+            ;;
         scripts/test-check-skill-refs.sh) run_ref_tests=1 ;;
         skills/*) run_refs=1 ;;
-        mise.toml | mise.lock) run_mise=1 ;;
+        mise.toml | mise.lock)
+            run_mise=1
+            all_kinds+="shell markdown yaml workflow dockerfile "
+            ;;
+        .editorconfig) all_kinds+="shell " ;;
+        .rumdl.toml) all_kinds+="markdown " ;;
+        .yamlfmt | .ryl.toml) all_kinds+="yaml " ;;
+        .hadolint.yaml) all_kinds+="dockerfile " ;;
+        scripts/lint-files.sh) all_kinds+="shell markdown yaml workflow dockerfile " ;;
     esac
     # Only existing regular files are linted or scanned; not symlinks.
     if [ ! -f "$f" ] || [ -L "$f" ]; then continue; fi
     existing=1
-    small "$f" || continue
-    case "$f" in
-        *.sh | *.bash | .sandbox/*/files/* | */.sandbox/*/files/*) shell+=("$f") ;;
-        *)
-            first=""
-            IFS= read -r first <"$f" 2>/dev/null || true
-            if [[ $first =~ $shebang ]]; then shell+=("$f"); fi
-            ;;
-    esac
+    small "$f" && lintable+=("$f")
 done
-
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
 
 # Each check runs in the background, writing $tmp/<n>.out and <n>.rc; names[n]
 # keeps the report in order.
@@ -169,10 +195,69 @@ check() {
     ) &
 }
 
+# Prints file $1 (a failed listing's errors) and fails, as that check.
+listing_failed() {
+    cat -- "$1"
+    return 1
+}
+# Sets files to the files of kind $1 to lint: the changed ones, or every
+# tracked one too when that kind's settings changed (or mise.toml), leaving
+# out files over 1 MB. The listing goes through a temp file, so a failing
+# scripts/lint-files.sh is reported as a failed check, not taken as no files.
+files=()
+kind_files() {
+    local f list="$tmp/files-$1" err="$tmp/files-$1.err"
+    files=()
+    case "$all_kinds" in
+        *" $1 "*) ;;
+        *) [ "${#lintable[@]}" -gt 0 ] || return 0 ;;
+    esac
+    local ok=1
+    : >"$list"
+    : >"$err"
+    case "$all_kinds" in
+        *" $1 "*) scripts/lint-files.sh "$1" >>"$list" 2>>"$err" || ok=0 ;;
+    esac
+    if [ "${#lintable[@]}" -gt 0 ]; then
+        scripts/lint-files.sh "$1" "${lintable[@]}" >>"$list" 2>>"$err" || ok=0
+    fi
+    if [ "$ok" = 0 ]; then
+        check "scripts/lint-files.sh $1" listing_failed "$err"
+        return 0
+    fi
+    if ! sort -zu "$list" >"$list.sorted" 2>>"$err"; then
+        check "scripts/lint-files.sh $1" listing_failed "$err"
+        return 0
+    fi
+    while IFS= read -r -d '' f; do
+        if small "$f"; then files+=("$f"); fi
+    done <"$list.sorted"
+}
+shell=() markdown=() yaml=() workflow=() dockerfile=()
+if [ -x scripts/lint-files.sh ]; then
+    kind_files shell && shell=(${files[@]+"${files[@]}"})
+    kind_files markdown && markdown=(${files[@]+"${files[@]}"})
+    kind_files yaml && yaml=(${files[@]+"${files[@]}"})
+    kind_files workflow && workflow=(${files[@]+"${files[@]}"})
+    kind_files dockerfile && dockerfile=(${files[@]+"${files[@]}"})
+elif [ "${#lintable[@]}" -gt 0 ]; then
+    note "scripts/lint-files.sh not found; skipped the linters"
+fi
+
 bash_syntax() {
     local f rc=0
     for f in "$@"; do bash -n -- "$f" || rc=1; done
     return "$rc"
+}
+# yamlfmt -lint, with a unified diff of each file it would change, as
+# scripts/lint.sh does.
+yaml_format() {
+    local f
+    if "$yamlfmt" -lint -quiet -- "$@"; then return 0; fi
+    for f in "$@"; do
+        "$yamlfmt" -in <"$f" | diff -u --label "$f" --label "$f (yamlfmt)" -- "$f" - || true
+    done
+    return 1
 }
 
 # The repo's config and .gitleaksignore, also for the temp dir scan below.
@@ -184,12 +269,57 @@ if [ -f .gitleaks.toml ]; then leak_opts+=(--config "$repo/.gitleaks.toml"); fi
 # fingerprints (as .gitleaksignore matches them) show the repo paths.
 untracked_secrets() { cd "$tmp/untracked" && "$gitleaks" dir "${leak_opts[@]}" .; }
 
+shellcheck="$(tool_path shellcheck)" || shellcheck=""
 if [ "${#shell[@]}" -gt 0 ]; then
     check "bash -n" bash_syntax "${shell[@]}"
-    if shellcheck="$(tool_path shellcheck)"; then
+    if [ -n "$shellcheck" ]; then
         check "ShellCheck" "$shellcheck" --severity=warning -- "${shell[@]}"
     else
         note "$(why_missing shellcheck); skipped ShellCheck"
+    fi
+    if shfmt="$(tool_path shfmt)"; then
+        check "shfmt -d" "$shfmt" -d -- "${shell[@]}"
+    else
+        note "$(why_missing shfmt); skipped shfmt"
+    fi
+fi
+if [ "${#markdown[@]}" -gt 0 ]; then
+    if rumdl="$(tool_path rumdl)"; then
+        check "rumdl check" "$rumdl" check --no-cache -- "${markdown[@]}"
+        check "rumdl fmt --check" "$rumdl" fmt --check --diff --no-cache -- "${markdown[@]}"
+    else
+        note "$(why_missing rumdl); skipped the Markdown checks"
+    fi
+fi
+if [ "${#yaml[@]}" -gt 0 ]; then
+    if yamlfmt="$(tool_path yamlfmt)"; then
+        check "yamlfmt -lint" yaml_format "${yaml[@]}"
+    else
+        note "$(why_missing yamlfmt); skipped yamlfmt"
+    fi
+    if ryl="$(tool_path ryl)"; then
+        check "ryl" "$ryl" check --no-cache -- "${yaml[@]}"
+    else
+        note "$(why_missing ryl); skipped ryl"
+    fi
+fi
+if [ "${#workflow[@]}" -gt 0 ]; then
+    if actionlint="$(tool_path actionlint)"; then
+        # The pinned ShellCheck for run: blocks (none if it's missing, rather
+        # than a mise shim that may fail); no pyflakes.
+        if [ -z "$shellcheck" ]; then
+            note "$(why_missing shellcheck); actionlint skipped ShellCheck on the workflows' run: blocks"
+        fi
+        check "actionlint" "$actionlint" -shellcheck="$shellcheck" -pyflakes= -- "${workflow[@]}"
+    else
+        note "$(why_missing actionlint); skipped actionlint"
+    fi
+fi
+if [ "${#dockerfile[@]}" -gt 0 ]; then
+    if hadolint="$(tool_path hadolint)"; then
+        check "hadolint" "$hadolint" -- "${dockerfile[@]}"
+    else
+        note "$(why_missing hadolint); skipped hadolint"
     fi
 fi
 if [ "$run_ref_tests" = 1 ]; then
@@ -219,14 +349,18 @@ if [ "$existing" = 1 ] || [ "$base" != "$head" ]; then
             check "gitleaks (commits since $upstream)" "$gitleaks" git --log-opts="$base..HEAD" "${leak_opts[@]}" .
         fi
         untracked=0
+        # The untracked files, as listed for the changed paths above.
         while IFS= read -r -d '' f; do
             if [ ! -f "$f" ] || [ -L "$f" ]; then continue; fi
-            if ! small "$f"; then note "skipped the secret scan of $f (over 1 MB)"; continue; fi
+            if ! small "$f"; then
+                note "skipped the secret scan of $f (over 1 MB)"
+                continue
+            fi
             if ! { mkdir -p "$tmp/untracked/$(dirname -- "$f")" && cp -- "$f" "$tmp/untracked/$f"; }; then
                 continue
             fi
             untracked=1
-        done < <(git ls-files -z --others --exclude-standard)
+        done <"$tmp/untracked-list"
         if [ "$untracked" = 1 ]; then
             check "gitleaks (untracked files)" untracked_secrets
         fi

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Grok Build Cloud Agent baseInstall: installs the same pinned mise that
 # .claude/hooks/session-start.sh puts on claude.ai cloud sessions. The
-# tools themselves (ShellCheck, gitleaks) come from the repo's mise.toml
+# tools themselves (the linters and gitleaks) come from the repo's mise.toml
 # in install-tools.sh, after the checkout is trusted.
 #
 # The static (musl) Linux binaries; checksums from the release's
@@ -22,9 +22,17 @@ MISE_SHA256_LINUX_ARM64=9a3e30e5dbfe6a46fbba02e87d01a80b0ad0d078dfab5d35ced41373
 log() { echo "install-mise: $*" >&2; }
 
 case "$(uname -m)" in
-    x86_64 | amd64) ARCH=x64; SHA256="$MISE_SHA256_LINUX_X64" ;;
-    aarch64 | arm64) ARCH=arm64; SHA256="$MISE_SHA256_LINUX_ARM64" ;;
-    *) log "unsupported arch $(uname -m)"; exit 1 ;;
+    x86_64 | amd64)
+        ARCH=x64
+        SHA256="$MISE_SHA256_LINUX_X64"
+        ;;
+    aarch64 | arm64)
+        ARCH=arm64
+        SHA256="$MISE_SHA256_LINUX_ARM64"
+        ;;
+    *)
+        log "unsupported arch $(uname -m)"; exit 1
+        ;;
 esac
 
 mise=/usr/local/bin/mise

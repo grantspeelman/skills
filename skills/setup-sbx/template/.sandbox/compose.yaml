@@ -11,4 +11,4 @@
 # them only if you `sbx port publish` them. Delete this file if the repo needs
 # no services.
 services:
-  # __PROJECT_SERVICES__
+# __PROJECT_SERVICES__
