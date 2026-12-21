@@ -11,8 +11,8 @@
 #   • every skill's links, anchors, symlinks and repo self-references (in
 #     prose or as links to this repo's files on GitHub), with
 #     scripts/check-skill-refs.sh, which annotates any problem on the PR.
-# The sandbox kit's smoke test (run by sbx-ci.yml) runs ShellCheck and the
-# reference checks too.
+# The sandbox kit's smoke test (run by sbx-ci.yml) runs all of scripts/lint.sh
+# and the reference checks too.
 name: skills
 
 on:

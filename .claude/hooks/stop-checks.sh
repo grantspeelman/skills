@@ -103,6 +103,11 @@ tool_path() {
 }
 # Why tool $1 is missing, for the note.
 why_missing() {
+    # mise.toml pins ryl for linux and macos/arm64 only.
+    if [ "$1" = ryl ] && [ "$(uname -sm 2>/dev/null)" = "Darwin x86_64" ]; then
+        echo "ryl isn't available for this platform (no Intel macOS build; see mise.toml)"
+        return 0
+    fi
     case "$mise_state" in
         untrusted) echo "$1 not found and mise config not trusted; run \`mise trust\`" ;;
         missing) echo "$1 not found (install mise, then run \`mise install\`)" ;;
@@ -118,15 +123,21 @@ if git rev-parse -q --verify "$upstream^{commit}" >/dev/null; then
     base="$(git merge-base "$upstream" HEAD 2>/dev/null || echo "$head")"
 fi
 
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
 # All changed paths, deleted ones included (deleting a skill's file can break
 # its links), NUL-separated: tracked changes since the base, and untracked.
+# The listing goes through temp files, so a failing git is reported, not
+# taken as no changes.
+if ! git diff -z --name-only --no-renames "$base" -- >"$tmp/changed" 2>"$tmp/changed.err" \
+    || ! git ls-files -z --others --exclude-standard >"$tmp/untracked-list" 2>>"$tmp/changed.err" \
+    || ! sort -zu "$tmp/changed" "$tmp/untracked-list" >"$tmp/changed.sorted" 2>>"$tmp/changed.err"; then
+    printf 'stop-checks: listing the changed files failed, so no checks ran; fix it, or say why not:\n\n%s\n' "$(cat "$tmp/changed.err")"
+    exit 2
+fi
 changed=()
-while IFS= read -r -d '' f; do changed+=("$f"); done < <(
-    {
-        git diff -z --name-only --no-renames "$base" --
-        git ls-files -z --others --exclude-standard
-    } | sort -zu
-)
+while IFS= read -r -d '' f; do changed+=("$f"); done <"$tmp/changed.sorted"
 [ "${#changed[@]}" -gt 0 ] || exit 0
 
 lintable=() # existing changed files to lint, by kind below
@@ -160,9 +171,6 @@ for f in "${changed[@]}"; do
     existing=1
     small "$f" && lintable+=("$f")
 done
-
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
 
 # Each check runs in the background, writing $tmp/<n>.out and <n>.rc; names[n]
 # keeps the report in order.
@@ -217,7 +225,10 @@ kind_files() {
         check "scripts/lint-files.sh $1" listing_failed "$err"
         return 0
     fi
-    sort -zu "$list" >"$list.sorted"
+    if ! sort -zu "$list" >"$list.sorted" 2>>"$err"; then
+        check "scripts/lint-files.sh $1" listing_failed "$err"
+        return 0
+    fi
     while IFS= read -r -d '' f; do
         if small "$f"; then files+=("$f"); fi
     done <"$list.sorted"
@@ -338,6 +349,7 @@ if [ "$existing" = 1 ] || [ "$base" != "$head" ]; then
             check "gitleaks (commits since $upstream)" "$gitleaks" git --log-opts="$base..HEAD" "${leak_opts[@]}" .
         fi
         untracked=0
+        # The untracked files, as listed for the changed paths above.
         while IFS= read -r -d '' f; do
             if [ ! -f "$f" ] || [ -L "$f" ]; then continue; fi
             if ! small "$f"; then
@@ -348,7 +360,7 @@ if [ "$existing" = 1 ] || [ "$base" != "$head" ]; then
                 continue
             fi
             untracked=1
-        done < <(git ls-files -z --others --exclude-standard)
+        done <"$tmp/untracked-list"
         if [ "$untracked" = 1 ]; then
             check "gitleaks (untracked files)" untracked_secrets
         fi

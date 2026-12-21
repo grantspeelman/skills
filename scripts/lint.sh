@@ -84,7 +84,19 @@ for check in "${checks[@]}"; do
             list yaml
             none YAML && continue
             run "yamlfmt -lint" yaml_format "${files[@]}"
-            run ryl ryl check --no-cache -- "${files[@]}"
+            if command -v ryl >/dev/null 2>&1; then
+                run ryl ryl check --no-cache -- "${files[@]}"
+            else
+                # Fails rather than skips, so CI can't pass without it.
+                echo "== ryl"
+                if [ "$(uname -sm)" = "Darwin x86_64" ]; then
+                    # mise.toml pins ryl for linux and macos/arm64 only.
+                    echo "lint.sh: ryl isn't available for this platform (no Intel macOS build; see mise.toml)" >&2
+                else
+                    echo "lint.sh: ryl not found; run \`mise install\`" >&2
+                fi
+                failed+=(ryl)
+            fi
             ;;
         actionlint)
             list workflow
