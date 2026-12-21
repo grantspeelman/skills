@@ -30,7 +30,8 @@ report_temp_glob=':(glob)**/.agent-friendliness-report.??????'
 state_fields='sandbox scored_repo commit base_commit save_dir previous_run owner_pid started settled'
 
 die() {
-    echo "sandbox.sh: $*" >&2; exit 1
+    echo "sandbox.sh: $*" >&2
+    exit 1
 }
 damaged() {
     die "$*
@@ -141,27 +142,32 @@ clone_path_ok() {
     case "$sandbox" in
         /*/repo) ;;
         *)
-            clone_problem="the recorded clone path, '$sandbox', isn't one setup creates."; return 1
+            clone_problem="the recorded clone path, '$sandbox', isn't one setup creates."
+            return 1
             ;;
     esac
     case "$sandbox/" in
         */../* | */./* | *//*)
-            clone_problem="the recorded clone path, '$sandbox', isn't normalised."; return 1
+            clone_problem="the recorded clone path, '$sandbox', isn't normalised."
+            return 1
             ;;
     esac
     parent=${sandbox%/repo}
     case "${parent##*/}" in
         afs-sandbox.??????) ;;
         *)
-            clone_problem="the recorded clone path, '$sandbox', isn't one setup creates."; return 1
+            clone_problem="the recorded clone path, '$sandbox', isn't one setup creates."
+            return 1
             ;;
     esac
     if [ -e "$parent" ]; then
         [ "$(cd "$parent" && pwd -P)" = "$parent" ] || {
-            clone_problem="$parent isn't a real path."; return 1
+            clone_problem="$parent isn't a real path."
+            return 1
         }
         [ -f "$parent/.afs-sandbox" ] || {
-            clone_problem="$parent has no marker from setup."; return 1
+            clone_problem="$parent has no marker from setup."
+            return 1
         }
     fi
 }
@@ -197,18 +203,21 @@ report_folder_ok() {
     report_problem=""
     case "$path" in
         "")
-            report_problem="no folder given"; return 1
+            report_problem="no folder given"
+            return 1
             ;;
         *"
 "*)
-            report_problem="the path holds a line break"; return 1
+            report_problem="the path holds a line break"
+            return 1
             ;;
         .) path=$root ;;
         ./*) path=${path#./} ;;
     esac
     case "/$path/" in
         */../* | */./*)
-            report_problem="the path can't contain . or .. : $path"; return 1
+            report_problem="the path can't contain . or .. : $path"
+            return 1
             ;;
     esac
     case "$path" in
@@ -221,19 +230,22 @@ report_folder_ok() {
     dir=$report_folder
     while [ ! -e "$dir" ] && [ ! -L "$dir" ]; do dir=$(dirname "$dir"); done
     if [ ! -d "$dir" ]; then
-        report_problem="$dir isn't a folder"; return 1
+        report_problem="$dir isn't a folder"
+        return 1
     fi
     physical=$(cd "$dir" && pwd -P)
     resolved="$physical${report_folder#"$dir"}/"
     case "$resolved" in
         "$root"/*) ;;
         *)
-            report_problem="$path is outside the scored repo, $root, or a symlink leads out of it"; return 1
+            report_problem="$path is outside the scored repo, $root, or a symlink leads out of it"
+            return 1
             ;;
     esac
     case "${resolved#"$root"}" in
         */.git/*)
-            report_problem="$path is inside a .git folder"; return 1
+            report_problem="$path is inside a .git folder"
+            return 1
             ;;
     esac
 }
@@ -275,12 +287,14 @@ save_folder_problem() {
     case "$base" in
         /*) ;;
         *)
-            echo "AFS_HOME must be an absolute path: $base"; return 1
+            echo "AFS_HOME must be an absolute path: $base"
+            return 1
             ;;
     esac
     case "$base/" in
         */../* | */./*)
-            echo "AFS_HOME must not contain . or .. : $base"; return 1
+            echo "AFS_HOME must not contain . or .. : $base"
+            return 1
             ;;
     esac
     dir=$base
@@ -288,7 +302,8 @@ save_folder_problem() {
     physical=$(cd "$dir" && pwd -P)
     case "$physical${base#"$dir"}/" in
         "$root"/*)
-            echo "$base is inside the scored repo"; return 1
+            echo "$base is inside the scored repo"
+            return 1
             ;;
     esac
     if ! (
@@ -296,7 +311,8 @@ save_folder_problem() {
         mkdir -p "$base"
     ) 2>/dev/null \
         || ! probe=$(mktemp "$base/.probe.XXXXXX" 2>/dev/null); then
-        echo "$base can't be written"; return 1
+        echo "$base can't be written"
+        return 1
     fi
     rm -f "$probe"
 }
@@ -364,10 +380,10 @@ cmd_preflight() {
 cmd_setup() {
     local scope="${1:-}" id root run_dir stamp dir problem
     root=$(scored_root)
-    git rev-parse --verify -q HEAD >/dev/null \
-        || {
-            echo "This repo has no commits, so there's nothing to score." >&2; exit 3
-        }
+    if ! git rev-parse --verify -q HEAD >/dev/null; then
+        echo "This repo has no commits, so there's nothing to score." >&2
+        exit 3
+    fi
     problem=$(save_folder_problem "$root") || die "can't use the save folder: $problem"
     id=$(repo_id)
     state_file="$base/.active/$id.env"
@@ -560,12 +576,14 @@ cmd_finish() {
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --complete)
-                complete=yes; shift
+                complete=yes
+                shift
                 ;;
             --report-to)
                 [ "$#" -ge 2 ] || die "usage: finish [--complete [--report-to <folder>]]"
                 report_to=$2
-                have_report_to=yes; shift 2
+                have_report_to=yes
+                shift 2
                 ;;
             *) die "usage: finish [--complete [--report-to <folder>]]" ;;
         esac

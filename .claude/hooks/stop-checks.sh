@@ -19,9 +19,10 @@
 #   • Dockerfiles: hadolint (.hadolint.yaml);
 #   • a linter's settings file (or scripts/lint-files.sh): that linter on
 #     every tracked file of its kind as well;
+#   • mise.toml or mise.lock: every linter on every tracked file of its kind
+#     (a linter bump can add rules), and mise lock --check;
 #   • scripts/check-skill-refs.sh or its tests: scripts/test-check-skill-refs.sh;
 #   • skills/ or the checker: scripts/check-skill-refs.sh;
-#   • mise.toml or mise.lock: mise lock --check;
 #   • any change: gitleaks on the changed content only (the unstaged and
 #     staged diffs, the branch's new commits and the untracked files).
 # Without an origin default branch, the branch's commits drop out: only
@@ -144,7 +145,10 @@ for f in "${changed[@]}"; do
             ;;
         scripts/test-check-skill-refs.sh) run_ref_tests=1 ;;
         skills/*) run_refs=1 ;;
-        mise.toml | mise.lock) run_mise=1 ;;
+        mise.toml | mise.lock)
+            run_mise=1
+            all_kinds+="shell markdown yaml workflow dockerfile "
+            ;;
         .editorconfig) all_kinds+="shell " ;;
         .rumdl.toml) all_kinds+="markdown " ;;
         .yamlfmt | .ryl.toml) all_kinds+="yaml " ;;
@@ -156,34 +160,6 @@ for f in "${changed[@]}"; do
     existing=1
     small "$f" && lintable+=("$f")
 done
-
-# Sets files to the files of kind $1 to lint: the changed ones, or every
-# tracked one too when that kind's settings changed.
-files=()
-kind_files() {
-    local f
-    files=()
-    case "$all_kinds" in
-        *" $1 "*) ;;
-        *) [ "${#lintable[@]}" -gt 0 ] || return 0 ;;
-    esac
-    while IFS= read -r -d '' f; do files+=("$f"); done < <(
-        {
-            case "$all_kinds" in *" $1 "*) scripts/lint-files.sh "$1" ;; esac
-            if [ "${#lintable[@]}" -gt 0 ]; then scripts/lint-files.sh "$1" "${lintable[@]}"; fi
-        } | sort -zu
-    )
-}
-shell=() markdown=() yaml=() workflow=() dockerfile=()
-if [ -x scripts/lint-files.sh ]; then
-    kind_files shell && shell=(${files[@]+"${files[@]}"})
-    kind_files markdown && markdown=(${files[@]+"${files[@]}"})
-    kind_files yaml && yaml=(${files[@]+"${files[@]}"})
-    kind_files workflow && workflow=(${files[@]+"${files[@]}"})
-    kind_files dockerfile && dockerfile=(${files[@]+"${files[@]}"})
-elif [ "${#lintable[@]}" -gt 0 ]; then
-    note "scripts/lint-files.sh not found; skipped the linters"
-fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -210,6 +186,52 @@ check() {
         echo "$start $end" >"$tmp/$n.time"
     ) &
 }
+
+# Prints file $1 (a failed listing's errors) and fails, as that check.
+listing_failed() {
+    cat -- "$1"
+    return 1
+}
+# Sets files to the files of kind $1 to lint: the changed ones, or every
+# tracked one too when that kind's settings changed (or mise.toml), leaving
+# out files over 1 MB. The listing goes through a temp file, so a failing
+# scripts/lint-files.sh is reported as a failed check, not taken as no files.
+files=()
+kind_files() {
+    local f list="$tmp/files-$1" err="$tmp/files-$1.err"
+    files=()
+    case "$all_kinds" in
+        *" $1 "*) ;;
+        *) [ "${#lintable[@]}" -gt 0 ] || return 0 ;;
+    esac
+    local ok=1
+    : >"$list"
+    : >"$err"
+    case "$all_kinds" in
+        *" $1 "*) scripts/lint-files.sh "$1" >>"$list" 2>>"$err" || ok=0 ;;
+    esac
+    if [ "${#lintable[@]}" -gt 0 ]; then
+        scripts/lint-files.sh "$1" "${lintable[@]}" >>"$list" 2>>"$err" || ok=0
+    fi
+    if [ "$ok" = 0 ]; then
+        check "scripts/lint-files.sh $1" listing_failed "$err"
+        return 0
+    fi
+    sort -zu "$list" >"$list.sorted"
+    while IFS= read -r -d '' f; do
+        if small "$f"; then files+=("$f"); fi
+    done <"$list.sorted"
+}
+shell=() markdown=() yaml=() workflow=() dockerfile=()
+if [ -x scripts/lint-files.sh ]; then
+    kind_files shell && shell=(${files[@]+"${files[@]}"})
+    kind_files markdown && markdown=(${files[@]+"${files[@]}"})
+    kind_files yaml && yaml=(${files[@]+"${files[@]}"})
+    kind_files workflow && workflow=(${files[@]+"${files[@]}"})
+    kind_files dockerfile && dockerfile=(${files[@]+"${files[@]}"})
+elif [ "${#lintable[@]}" -gt 0 ]; then
+    note "scripts/lint-files.sh not found; skipped the linters"
+fi
 
 bash_syntax() {
     local f rc=0
@@ -274,6 +296,9 @@ if [ "${#workflow[@]}" -gt 0 ]; then
     if actionlint="$(tool_path actionlint)"; then
         # The pinned ShellCheck for run: blocks (none if it's missing, rather
         # than a mise shim that may fail); no pyflakes.
+        if [ -z "$shellcheck" ]; then
+            note "$(why_missing shellcheck); actionlint skipped ShellCheck on the workflows' run: blocks"
+        fi
         check "actionlint" "$actionlint" -shellcheck="$shellcheck" -pyflakes= -- "${workflow[@]}"
     else
         note "$(why_missing actionlint); skipped actionlint"
@@ -316,7 +341,8 @@ if [ "$existing" = 1 ] || [ "$base" != "$head" ]; then
         while IFS= read -r -d '' f; do
             if [ ! -f "$f" ] || [ -L "$f" ]; then continue; fi
             if ! small "$f"; then
-                note "skipped the secret scan of $f (over 1 MB)"; continue
+                note "skipped the secret scan of $f (over 1 MB)"
+                continue
             fi
             if ! { mkdir -p "$tmp/untracked/$(dirname -- "$f")" && cp -- "$f" "$tmp/untracked/$f"; }; then
                 continue

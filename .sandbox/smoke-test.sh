@@ -9,7 +9,8 @@
 set -euo pipefail
 
 fail() {
-    echo "FAIL: $*" >&2; exit 1
+    echo "FAIL: $*" >&2
+    exit 1
 }
 pass() { echo "ok - $*"; }
 skip() { echo "skip - $*"; }
@@ -80,14 +81,15 @@ else
 fi
 
 echo "# project"
-# Their versions are pinned in mise.toml; the mise checks above cover them.
-shellcheck --version >/dev/null || fail "shellcheck doesn't run"
+# The linters' and gitleaks' versions are pinned in mise.toml; the mise
+# checks above cover them.
 gitleaks version >/dev/null || fail "gitleaks doesn't run"
-pass "shellcheck and gitleaks run"
-mapfile -t scripts < <(git ls-files '*.sh' .sandbox/gps-skills/files/)
-# Warnings and errors; info-level notes don't fail the check.
-shellcheck --severity=warning "${scripts[@]}" || fail "shellcheck found problems"
-pass "shellcheck passes on ${#scripts[@]} scripts"
+pass "gitleaks runs"
+scripts/lint.sh >/tmp/lint.log 2>&1 || {
+    cat /tmp/lint.log >&2
+    fail "scripts/lint.sh found problems"
+}
+pass "scripts/lint.sh passes (ShellCheck, shfmt, rumdl, yamlfmt, ryl, actionlint, hadolint)"
 scripts/test-check-skill-refs.sh >/tmp/skill-refs-tests.log 2>&1 || {
     cat /tmp/skill-refs-tests.log >&2
     fail "check-skill-refs tests failed"

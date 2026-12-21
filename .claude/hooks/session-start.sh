@@ -40,7 +40,8 @@ case "$(uname -m)" in
         SHA256="$MISE_SHA256_LINUX_ARM64"
         ;;
     *)
-        log "unsupported arch $(uname -m); skipping tool install"; exit 0
+        log "unsupported arch $(uname -m); skipping tool install"
+        exit 0
         ;;
 esac
 
@@ -70,17 +71,19 @@ cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 export PATH="${mise%/*}:$PATH"
 for attempt in 1 2 3; do
     if "$mise" install; then break; fi
-    [ "$attempt" -lt 3 ] || {
-        log "mise install failed"; exit 1
-    }
+    if [ "$attempt" -ge 3 ]; then
+        log "mise install failed"
+        exit 1
+    fi
     log "mise install failed; retrying"
     sleep 5
 done
 
 shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
-[ -d "$shims" ] || {
-    log "no mise shims at $shims"; exit 1
-}
+if [ ! -d "$shims" ]; then
+    log "no mise shims at $shims"
+    exit 1
+fi
 for tool in shellcheck shfmt rumdl yamlfmt ryl actionlint hadolint gitleaks; do
     if ! PATH="$shims:$PATH" "$tool" --version >/dev/null 2>&1; then
         log "$tool doesn't run"

@@ -39,7 +39,8 @@ publish_ports=()
 own_github_agents=" copilot opencode docker-agent "
 
 die() {
-    echo "start.sh: $*" >&2; exit 1
+    echo "start.sh: $*" >&2
+    exit 1
 }
 say() { echo "start.sh: $*" >&2; }
 interactive() { [ -t 0 ] && [ -t 1 ]; }
@@ -62,10 +63,12 @@ agent_args=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --reset)
-            reset=yes; shift
+            reset=yes
+            shift
             ;;
         -h | --help)
-            sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0
+            sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+            exit 0
             ;;
         --)
             shift
@@ -75,7 +78,8 @@ while [ $# -gt 0 ]; do
         *)
             [ "$agent_set" = no ] || die "one agent only (got '$agent' and '$1')"
             agent="$1"
-            agent_set=yes; shift
+            agent_set=yes
+            shift
             ;;
     esac
 done

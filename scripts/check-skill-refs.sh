@@ -267,10 +267,12 @@ check_link() { # file line target
     path=$REPLY
     case "$path" in
         /*)
-            problem "$file" "$line" "$t is an absolute path; link inside $ROOT/ instead"; return
+            problem "$file" "$line" "$t is an absolute path; link inside $ROOT/ instead"
+            return
             ;;
         skills/*)
-            problem "$file" "$line" "$t is a repo path; link relative to this file, inside $ROOT/"; return
+            problem "$file" "$line" "$t is a repo path; link relative to this file, inside $ROOT/"
+            return
             ;;
     esac
     if [ -z "$path" ]; then
@@ -317,7 +319,8 @@ check_symlink() { # file
     root_of "$1"
     case "$dest" in
         /*)
-            problem "$1" 1 "symlink to absolute path $dest; it won't exist once installed"; return
+            problem "$1" 1 "symlink to absolute path $dest; it won't exist once installed"
+            return
             ;;
     esac
     normalize "${1%/*}/$dest"
@@ -345,7 +348,8 @@ checked=0
 while IFS= read -r -d '' f; do
     case "$f" in skills/synced | skills/synced/*) continue ;; skills/?*) ;; *) continue ;; esac
     if [ -L "$f" ]; then
-        check_symlink "$f"; continue
+        check_symlink "$f"
+        continue
     fi
     case "$f" in skills/*/*) ;; *) continue ;; esac # e.g. skills/.gitkeep
     [ -f "$f" ] || continue
@@ -358,7 +362,8 @@ while IFS= read -r -d '' f; do
                 0) mode=text ;;
                 1) continue ;;
                 *)
-                    echo "check-skill-refs: grep failed on $f" >&2; exit 2
+                    echo "check-skill-refs: grep failed on $f" >&2
+                    exit 2
                     ;;
             esac
             ;;

@@ -470,8 +470,8 @@ installs the same ones:
 
 | Tool | Why |
 |---|---|
-| ShellCheck | Lints the shell scripts; the smoke test, CI (`scripts/lint.sh`) and the Claude Code Stop hook (`.claude/hooks/stop-checks.sh`, on the changed files) run it |
-| shfmt, rumdl, yamlfmt, ryl, actionlint, hadolint | Lint and format-check the shell scripts, Markdown, YAML, workflows and Dockerfiles; CI (`scripts/lint.sh`) and the Stop hook run them |
+| ShellCheck | Lints the shell scripts; `scripts/lint.sh` (the smoke test and CI) and the Claude Code Stop hook (`.claude/hooks/stop-checks.sh`, on the changed files) run it |
+| shfmt, rumdl, yamlfmt, ryl, actionlint, hadolint | Lint and format-check the shell scripts, Markdown, YAML, workflows and Dockerfiles; `scripts/lint.sh` (the smoke test and CI) and the Stop hook run them |
 | gitleaks | Scans commits for secrets before they're pushed; the Stop hook scans the changed files, and CI the full history too |
 
 Their versions are in [`mise.toml`](../mise.toml).

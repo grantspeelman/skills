@@ -17,7 +17,8 @@
 set -euo pipefail
 
 usage() {
-    echo "usage: scripts/lint-files.sh shell|markdown|yaml|workflow|dockerfile [FILE...]" >&2; exit 2
+    echo "usage: scripts/lint-files.sh shell|markdown|yaml|workflow|dockerfile [FILE...]" >&2
+    exit 2
 }
 [ "$#" -ge 1 ] || usage
 kind="$1"
@@ -63,5 +64,13 @@ emit() {
 if [ "$#" -gt 0 ]; then
     for f in "$@"; do emit "$f"; done
 else
-    while IFS= read -r -d '' f; do emit "$f"; done < <(git ls-files -z)
+    # Through a temp file, so a failing git ls-files fails this script
+    # instead of listing no files.
+    tracked="$(mktemp)"
+    trap 'rm -f "$tracked"' EXIT
+    if ! git ls-files -z >"$tracked"; then
+        echo "lint-files.sh: git ls-files failed" >&2
+        exit 1
+    fi
+    while IFS= read -r -d '' f; do emit "$f"; done <"$tracked"
 fi

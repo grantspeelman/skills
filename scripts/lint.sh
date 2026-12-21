@@ -41,39 +41,59 @@ yaml_format() {
     done
     return 1
 }
-# Sets files to the tracked files of kind $1.
+# Sets files to the tracked files of kind $1. The list goes through a temp
+# file, so a failing scripts/lint-files.sh stops the run instead of passing
+# as no files.
 files=()
+listed="$(mktemp)"
+trap 'rm -f "$listed"' EXIT
 list() {
     files=()
-    while IFS= read -r -d '' f; do files+=("$f"); done < <(scripts/lint-files.sh "$1")
+    if ! scripts/lint-files.sh "$1" >"$listed"; then
+        echo "lint.sh: scripts/lint-files.sh $1 failed" >&2
+        exit 2
+    fi
+    while IFS= read -r -d '' f; do files+=("$f"); done <"$listed"
+}
+# True, after saying so, when the last list found no files: the check is
+# skipped (an empty "${files[@]}" also trips set -u on bash 3.2).
+none() {
+    [ "${#files[@]}" -eq 0 ] || return 1
+    echo "== $1: no files"
 }
 
 for check in "${checks[@]}"; do
     case "$check" in
         shellcheck)
             list shell
+            none ShellCheck && continue
             run ShellCheck shellcheck --severity=warning -- "${files[@]}"
             ;;
         shfmt)
             list shell
+            none shfmt && continue
             run shfmt shfmt -d -- "${files[@]}"
             ;;
         markdown)
             list markdown
+            none Markdown && continue
             run "rumdl check" rumdl check --no-cache -- "${files[@]}"
             run "rumdl fmt --check" rumdl fmt --check --diff --no-cache -- "${files[@]}"
             ;;
         yaml)
             list yaml
+            none YAML && continue
             run "yamlfmt -lint" yaml_format "${files[@]}"
             run ryl ryl check --no-cache -- "${files[@]}"
             ;;
         actionlint)
             list workflow
+            none actionlint && continue
             run actionlint actionlint -- "${files[@]}"
             ;;
         hadolint)
             list dockerfile
+            none hadolint && continue
             run hadolint hadolint -- "${files[@]}"
             ;;
         *)

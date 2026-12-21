@@ -9,7 +9,8 @@
 set -euo pipefail
 
 fail() {
-    echo "FAIL: $*" >&2; exit 1
+    echo "FAIL: $*" >&2
+    exit 1
 }
 pass() { echo "ok - $*"; }
 skip() { echo "skip - $*"; }
