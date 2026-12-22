@@ -33,3 +33,32 @@ The cloud environment is set up correctly: the repo's pinned tools are available
 - Keep pull request titles and descriptions simple and high level, with a mermaid diagram where it helps explain the change.
 - The primary agent coordinates and delegates every repository change (code, docs, configuration, anything else) to sub-agents, rather than making it itself.
 - A sub-agent that didn't implement a change reviews it. The work isn't done until every review finding is addressed.
+
+## Practices index
+
+The Rules above hold the repo-wide practices. Each area's own judgment practices live in the files below; read them before changing that area.
+
+- **Any skill** (`skills/<name>/`): the Rules on frontmatter, the `README.md` list, the version bump, Codex parity and "only `skills/` ships"; the header comment of `scripts/check-skill-refs.sh` for what a skill may link to.
+- **The setup-sbx template and this repo's sandbox kit** (`skills/setup-sbx/template/`, `.sandbox/`, both `sbx-ci.yml` copies): the "Rules for additions" header comment of `skills/setup-sbx/template/.sandbox/__PROJECT__/__PROJECT__.dockerfile` (rendered copy: `.sandbox/gps-skills/gps-skills.dockerfile`); "### 4. Tailor it" in `skills/setup-sbx/SKILL.md`; "## Security notes" in `skills/setup-sbx/template/.sandbox/README.md` (rendered copy: `.sandbox/README.md`); the template and rendered-copy rule in Rules.
+- **Repo scripts and CI** (`scripts/`, `.github/workflows/`, `mise.toml`, `mise.lock`): the header comments of `scripts/check-skill-refs.sh`, `scripts/lint.sh` and `scripts/lint-files.sh`; the tool-pin, mise-pin and lint rules in Rules.
+- **Hooks and cloud environments** (`.claude/`, `.cursor/`, `.agents/skills`): the header comments of `.claude/hooks/stop-checks.sh`, `.claude/hooks/session-start.sh`, `.cursor/install-mise.sh`, `.cursor/install-tools.sh` and `.cursor/hooks/stop-checks.sh`; `.claude/CLOUD_ENV_README.md` and `.cursor/CLOUD_ENV_README.md`; the mise-pin rule in Rules.
+- **Plugin manifests** (`.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/`): the manifest-sync and semver rules in Rules.
+
+## Adding a practice
+
+Record a lesson learned while changing the repo only if it's a reusable practice that someone would otherwise get wrong again. Not a one-off fix, and not something a tool already enforces (the linters, `scripts/check-skill-refs.sh`, the Stop hook, CI): change the tool or its settings instead.
+
+- **Where:** in the file and section the index names for its area; a repo-wide practice goes in Rules. A new area gets a line in the index.
+- **Form:** one line or bullet in the style already there, with the reason.
+- **Already written down:** tighten that line rather than add a new one.
+- **Shipped files:** `skills/` ships to users, so a practice written in a skill's files must hold for that skill's users. A practice that holds only for this repo goes in AGENTS.md or a repo-only file (a script's header comment, a `CLOUD_ENV_README.md`), never in `skills/`.
+
+## Adding a skill
+
+Copy `skills/get-aligned/` as the example: a folder holding just a `SKILL.md` with `name` and `description` frontmatter.
+
+1. Create `skills/<name>/SKILL.md` with `name: <name>` matching the folder, plus a `description` (Rules).
+2. If it should run only when called by name, add `disable-model-invocation: true` to the frontmatter, as `skills/orchestrate/SKILL.md` does (plus `argument-hint` if it takes an argument), and copy `skills/orchestrate/agents/openai.yaml` to `skills/<name>/agents/openai.yaml`, changing `$orchestrate` in its comment to `$<name>` (Codex parity, Rules).
+3. Add a `` - [`<name>`](skills/<name>/SKILL.md) – <what it does>. `` line to the list under "## Skills" in `README.md`, in alphabetical order. For a name-only skill, end it with "Run it with `/<name>` (Claude Code) or `$<name>` (Codex); neither will invoke it on its own."
+4. Bump the minor `version` in both plugin manifests (Rules).
+5. Run `scripts/check-skill-refs.sh` and `scripts/lint.sh`, and fix what they find.
