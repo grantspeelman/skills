@@ -3,10 +3,13 @@
 # repo's README, docs/ or another skill breaks once installed. It checks:
 #   • every significant language's lint and format, with scripts/lint.sh
 #     (scripts/lint-files.sh finds the files from `git ls-files`): ShellCheck
-#     and shfmt on every shell script (by extension or #! line), rumdl on the
-#     Markdown, yamlfmt and ryl on the YAML, actionlint on the workflows and
-#     hadolint on the Dockerfiles, all from the repo's mise config (mise.toml
-#     and mise.lock), the same pins as the sandbox kit and the Stop hook;
+#     and shfmt on every shell script (by extension or #! line), including
+#     the Grok Build Cloud Agent install and stop-hook scripts
+#     (.cursor/install-mise.sh, .cursor/install-tools.sh,
+#     .cursor/hooks/stop-checks.sh), rumdl on the Markdown, yamlfmt and ryl
+#     on the YAML, actionlint on the workflows and hadolint on the
+#     Dockerfiles, all from the repo's mise config (mise.toml and mise.lock),
+#     the same pins as the sandbox kit and the Stop hook;
 #   • the reference checker, with its tests;
 #   • every skill's links, anchors, symlinks and repo self-references (in
 #     prose or as links to this repo's files on GitHub), with

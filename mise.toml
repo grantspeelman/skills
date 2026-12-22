@@ -1,5 +1,6 @@
 # The tools this repo's checks need, for every place that runs them: claude.ai
-# cloud sessions (.claude/hooks/session-start.sh), the Docker Sandbox kit
+# cloud sessions (.claude/hooks/session-start.sh), Grok Build Cloud Agents
+# (.cursor/install-mise.sh and .cursor/install-tools.sh), the Docker Sandbox kit
 # (.sandbox/gps-skills/files/setup.sh) and CI (.github/workflows/sbx-ci.yml
 # and .github/workflows/skills.yml). This file and mise.lock are the only
 # place their versions and checksums live.
@@ -26,8 +27,8 @@ locked = true
 # how to verify it.
 # The linters scripts/lint.sh (CI) and the Stop hook run, each on the files
 # scripts/lint-files.sh picks:
-# ShellCheck lints every shell script; actionlint also runs it on the
-# workflows' run: blocks.
+# ShellCheck lints every shell script, including those under .cursor/;
+# actionlint also runs it on the workflows' run: blocks.
 "aqua:koalaman/shellcheck" = "0.11.0"
 # shfmt checks the shell scripts' formatting (settings in .editorconfig).
 "aqua:mvdan/sh" = "3.15.0"

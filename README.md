@@ -41,6 +41,8 @@ codex plugin marketplace add grantspeelman/skills
 
 Then in Codex, open `/plugins`, choose the `gps-skills` marketplace and install `gps-skills`. Restart Codex and the skills show up under `/skills`, or call one with `$<name>`. To update later: `codex plugin marketplace upgrade gps-skills`.
 
+If you start a Grok Build session at the root of a clone of this repo, `.agents/skills` and `.cursor/skills` point at `skills/`, so the working-copy skills load, uncommitted edits included.
+
 The sandbox setup that `setup-sbx` creates works with any agent sbx runs, Codex and Claude Code included. To work on this repo in one, see [`.sandbox/README.md`](.sandbox/README.md).
 
-This repo's own checks are [`scripts/lint.sh`](scripts/lint.sh), which lints and format-checks the shell scripts (ShellCheck, shfmt), Markdown (rumdl), YAML (yamlfmt, ryl), workflows (actionlint) and Dockerfiles (hadolint), and gitleaks, all pinned in [`mise.toml`](mise.toml) and `mise.lock`: run `mise install` to get them (claude.ai cloud sessions, the sandbox and CI do it for you).
+This repo's own checks are [`scripts/lint.sh`](scripts/lint.sh), which lints and format-checks the shell scripts (ShellCheck, shfmt), Markdown (rumdl), YAML (yamlfmt, ryl), workflows (actionlint) and Dockerfiles (hadolint), and gitleaks, all pinned in [`mise.toml`](mise.toml) and `mise.lock`: run `mise install` to get them (claude.ai cloud sessions, Grok Build Cloud Agents via [`.cursor/environment.json`](.cursor/environment.json) and the install scripts, the sandbox and CI do it for you).
